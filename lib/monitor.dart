@@ -344,15 +344,17 @@ class Monitor extends ChangeNotifier {
     if (device == null || !backgroundSampling || archive == null) {
       return;
     }
-    final latest = reading;
-    if (latest != null &&
-        DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
-      return;
-    }
     await _update(
       device.address,
       config: connection,
       beforeBackgroundRead: () async {
+        // The foreground may have recorded a sample since restoreSetup.
+        // Check the shared archive while holding the device read lock.
+        final latest = await archive!.latest(device.serial);
+        if (latest != null &&
+            DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
+          return false;
+        }
         final wifi = await currentWifi();
         if (wifi == null || !homeWifi.contains(wifi)) return false;
         final settings = await SharedPreferences.getInstance();
