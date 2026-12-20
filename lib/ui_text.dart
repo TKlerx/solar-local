@@ -244,6 +244,7 @@ const _english = {
   'Messwerte neu abrufen': 'Refresh readings',
   'Verbindung erneut versuchen': 'Retry connection',
   'Wechselrichter-Adresse ändern': 'Change inverter address',
+  'Wechselrichter hinzufügen': 'Add inverter',
   'Die IP-Adresse des Wechselrichters finden Sie in der Geräteliste Ihres Routers.':
       'Find the inverter IP address in your router’s device list.',
   'Hier antwortet ein anderer Wechselrichter. Bitte prüfen Sie die Adresse unter „Wechselrichter-Adresse ändern“.':

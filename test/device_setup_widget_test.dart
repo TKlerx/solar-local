@@ -335,16 +335,25 @@ void main() {
     await tap(save);
     expect(units, [1]);
 
-    // Discovery skips unit 2. This is the existing manual entry point.
-    await tap(find.text('Wechselrichter-Adresse ändern'));
+    // Discovery skips unit 2. Add it manually on the same dongle.
+    await tap(find.text('Wechselrichter hinzufügen'));
     await tester.enterText(fields.at(2), '2');
     await tap(save);
     expect(units, [1, 2]);
+
+    // Editing unit 2 must not switch to the already saved unit 1.
+    await tap(find.text('Wechselrichter-Adresse ändern'));
+    await tester.enterText(fields.at(2), '1');
+    await tap(save);
+    expect(find.textContaining('ein anderer Wechselrichter'), findsOneWidget);
+    await tap(find.text('Zurück zur Anlage'));
+    expect(units, [1, 2, 1, 2]);
     await tester.pumpWidget(const SizedBox.shrink());
 
     final restored = Monitor((_) async => throw StateError('Unexpected read'));
     addTearDown(restored.dispose);
     await restored.restoreSetup();
+    expect(restored.serial, 'TEST-2');
     expect(
       {
         for (final profile in restored.profiles)

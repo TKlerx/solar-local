@@ -169,6 +169,8 @@ class _MonitorPage extends StatefulWidget {
   State<_MonitorPage> createState() => _MonitorPageState();
 }
 
+enum _SetupAction { add, edit }
+
 class _MonitorPageState extends State<_MonitorPage> {
   final _form = GlobalKey<FormState>();
   final _wallboxDetails = GlobalKey();
@@ -191,7 +193,7 @@ class _MonitorPageState extends State<_MonitorPage> {
   late final _dashboard = Listenable.merge([_monitor, _wallbox]);
   late final AppLifecycleListener _lifecycle;
   Timer? _timer;
-  bool _editing = false;
+  _SetupAction? _setupAction;
   bool _manual = false;
   bool _restoring = true;
 
@@ -244,7 +246,7 @@ class _MonitorPageState extends State<_MonitorPage> {
   }
 
   void _goHome() {
-    if (_editing) setState(() => _editing = false);
+    if (_setupAction != null) setState(() => _setupAction = null);
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
@@ -268,7 +270,7 @@ class _MonitorPageState extends State<_MonitorPage> {
   }
 
   Future<void> _refresh() async {
-    if (_editing || _monitor.searching) return;
+    if (_setupAction != null || _monitor.searching) return;
     if (_timer?.isActive ?? false) _startTimer();
     await Future.wait([_monitor.refresh(), _wallbox.refresh()]);
   }
@@ -305,7 +307,9 @@ class _MonitorPageState extends State<_MonitorPage> {
     FocusScope.of(context).unfocus();
     if (await _monitor.connect(
           _address.text.trim(),
-          expectedSerial: _editing ? _monitor.serial : null,
+          expectedSerial: _setupAction == _SetupAction.edit
+              ? _monitor.serial
+              : null,
           connection: _manufacturer == InverterManufacturer.huawei
               ? InverterConnection.huawei(
                   port: int.parse(_port.text),
@@ -326,7 +330,7 @@ class _MonitorPageState extends State<_MonitorPage> {
     if (_manual) await _monitor.cancelSearch();
   }
 
-  Future<void> _editAddress() async {
+  Future<void> _openSetup(_SetupAction action) async {
     if (_monitor.searching) await _monitor.cancelSearch();
     if (!mounted || _monitor.busy) return;
     _address.text = _monitor.address!;
@@ -339,7 +343,7 @@ class _MonitorPageState extends State<_MonitorPage> {
         : '1';
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
-      _editing = true;
+      _setupAction = action;
       _manual = true;
     });
   }
@@ -413,7 +417,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                 if (_restoring) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final setup = _editing || _monitor.address == null;
+                final setup = _setupAction != null || _monitor.address == null;
                 final reading = _monitor.reading;
                 final busy = _monitor.busy || _monitor.searching;
                 final error = _monitor.error;
@@ -429,10 +433,12 @@ class _MonitorPageState extends State<_MonitorPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (setup) ...[
-                          AppText(
-                            'Anlage einrichten',
-                            style: text.headlineSmall,
-                          ),
+                          AppText(switch (_setupAction) {
+                            _SetupAction.add => 'Wechselrichter hinzufügen',
+                            _SetupAction.edit =>
+                              'Wechselrichter-Adresse ändern',
+                            null => 'Anlage einrichten',
+                          }, style: text.headlineSmall),
                           const SizedBox(height: 12),
                           AppText(
                             'Verbinden Sie das Handy mit Ihrem Heim-WLAN.',
@@ -783,10 +789,18 @@ class _MonitorPageState extends State<_MonitorPage> {
                             ),
                           const SizedBox(height: 12),
                           TextButton(
-                            onPressed: _monitor.busy ? null : _editAddress,
+                            onPressed: _monitor.busy
+                                ? null
+                                : () => _openSetup(_SetupAction.edit),
                             child: const AppText(
                               'Wechselrichter-Adresse ändern',
                             ),
+                          ),
+                          TextButton(
+                            onPressed: _monitor.busy
+                                ? null
+                                : () => _openSetup(_SetupAction.add),
+                            child: const AppText('Wechselrichter hinzufügen'),
                           ),
                         ],
                       ],
