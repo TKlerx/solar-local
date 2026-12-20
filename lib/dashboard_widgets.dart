@@ -54,10 +54,13 @@ class DashboardHeader extends StatelessWidget {
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (failed)
+              AppText(
+                'Offline',
+                style: theme.textTheme.labelLarge?.copyWith(color: statusColor),
+              ),
             AppText(
-              failed
-                  ? 'Offline'
-                  : live
+              live && !failed
                   ? 'Live'
                   : sample != null
                   ? 'Letzter Stand'
@@ -119,16 +122,7 @@ class DashboardHeader extends StatelessWidget {
                   Expanded(
                     child: DefaultTextStyle.merge(
                       style: TextStyle(color: colors.onErrorContainer),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AppText(problem),
-                          if (!problem.contains('Heim-WLAN'))
-                            const AppText(
-                              'Prüfe, ob du mit deinem WLAN zu Hause verbunden bist.',
-                            ),
-                        ],
-                      ),
+                      child: AppText(problem),
                     ),
                   ),
                 ],

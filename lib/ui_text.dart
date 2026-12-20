@@ -96,8 +96,6 @@ const _english = {
       'Could not update background sampling.',
   'Energiefluss': 'Energy flow',
   'Bis zum nächsten Abruf': 'Until next refresh',
-  'Prüfe, ob du mit deinem WLAN zu Hause verbunden bist.':
-      'Check that you are connected to your home Wi-Fi.',
   'Gerätekennung': 'Device ID',
   'Eingang': 'Input',
   'Ausgang': 'Output',
@@ -246,14 +244,15 @@ const _english = {
   'Messwerte neu abrufen': 'Refresh readings',
   'Verbindung erneut versuchen': 'Retry connection',
   'Wechselrichter-Adresse ändern': 'Change inverter address',
+  'Wechselrichter hinzufügen': 'Add inverter',
   'Die IP-Adresse des Wechselrichters finden Sie in der Geräteliste Ihres Routers.':
       'Find the inverter IP address in your router’s device list.',
   'Hier antwortet ein anderer Wechselrichter. Bitte prüfen Sie die Adresse unter „Wechselrichter-Adresse ändern“.':
       'A different inverter responded. Use Change inverter address to check the address.',
-  'Keine Verbindung zur Anlage. Prüfen Sie das Heim-WLAN und die Adresse des Wechselrichters.':
-      'No connection. Check your home Wi-Fi and the inverter address.',
-  'Der Wechselrichter antwortet nicht. Prüfen Sie, ob er erreichbar ist, und versuchen Sie es erneut.':
-      'The inverter did not respond. Check that it is reachable and try again.',
+  'Keine Verbindung zur Anlage. Prüfen Sie das Heim-WLAN und die aktuelle IP-Adresse im Router. Versuchen Sie es erneut.':
+      'No connection. Check your home Wi-Fi and the current inverter address in your router. Try again.',
+  'Der Wechselrichter antwortet nicht. Prüfen Sie das Heim-WLAN, den Gerätestatus und die IP-Adresse. Versuchen Sie es erneut.':
+      'The inverter did not respond. Check your home Wi-Fi, device status and inverter address. Try again.',
   'Die Anlage sendet keine lesbaren Messwerte. Bitte prüfen Sie, ob die Adresse zum RCT-Wechselrichter gehört.':
       'Could not read the data. Check that the address belongs to your RCT inverter.',
   'Kein privates /24-Heimnetz verfügbar.':

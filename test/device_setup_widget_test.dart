@@ -296,6 +296,76 @@ void main() {
     },
   );
 
+  testWidgets('manual Huawei setup preserves both units on one dongle', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({});
+    const dongle = '192.168.10.3';
+    final units = <int>[];
+    await tester.pumpWidget(
+      RctMonitorApp(
+        read: (_) async => throw StateError('Wrong adapter'),
+        huaweiRead:
+            (
+              address, {
+              port = 502,
+              unitId = 1,
+              mode = HuaweiConnectionMode.automatic,
+            }) async {
+              expect((address, port), (dongle, 502));
+              units.add(unitId);
+              return EnergyReading(serial: 'TEST-$unitId', inverterAcWatts: 0);
+            },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('RCT Power'));
+    await tap(find.text('Huawei SUN2000').last);
+    final fields = find.byType(EditableText);
+    final save = find.text('Verbinden und speichern');
+    await tester.enterText(fields.first, dongle);
+    await tap(save);
+    expect(units, [1]);
+
+    // Discovery skips unit 2. Add it manually on the same dongle.
+    await tap(find.text('Wechselrichter hinzufügen'));
+    await tester.enterText(fields.at(2), '2');
+    await tap(save);
+    expect(units, [1, 2]);
+
+    // Editing unit 2 must not switch to the already saved unit 1.
+    await tap(find.text('Wechselrichter-Adresse ändern'));
+    await tester.enterText(fields.at(2), '1');
+    await tap(save);
+    expect(find.textContaining('ein anderer Wechselrichter'), findsOneWidget);
+    await tap(find.text('Zurück zur Anlage'));
+    expect(units, [1, 2, 1, 2]);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final restored = Monitor((_) async => throw StateError('Unexpected read'));
+    addTearDown(restored.dispose);
+    await restored.restoreSetup();
+    expect(restored.serial, 'TEST-2');
+    expect(
+      {
+        for (final profile in restored.profiles)
+          profile.serial: (
+            profile.address,
+            restored.connectionFor(profile.serial).unitId,
+          ),
+      },
+      {'TEST-1': (dongle, 1), 'TEST-2': (dongle, 2)},
+    );
+  });
+
   testWidgets('explicit EMMA setup shows site values and discovered wallbox', (
     tester,
   ) async {

@@ -177,20 +177,24 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
     var connected = true;
-    var watts = 523.0;
+    var solarWatts = 4820.0;
     final requests = <String>[];
     const savedAddress = '192.168.1.25';
     const wrongAddress = '192.168.1.26';
+    const otherAddress = '192.168.1.27';
     final app = RctMonitorApp(
       read: (address) async {
         requests.add(address);
         if (address == wrongAddress) throw TimeoutException('No RCT response');
+        if (address == otherAddress) {
+          return const EnergyReading(serial: 'OTHER', inverterAcWatts: 100);
+        }
         expect(address, savedAddress);
         if (!connected) throw const SocketException('No route');
         return EnergyReading(
           serial: 'RCT-test',
-          inverterAcWatts: watts,
-          solarWatts: 4820,
+          inverterAcWatts: 523,
+          solarWatts: solarWatts,
           gridWatts: -1200,
           homeWatts: 1420,
           batteryWatts: -2200,
@@ -220,6 +224,10 @@ void main() {
     await tap(find.text('IP-Adresse eingeben'));
     await enterAddress('8.8.8.8');
     expect(requests, isEmpty);
+    expect(
+      find.text('Bitte eine IP-Adresse im Heimnetz eingeben.'),
+      findsOneWidget,
+    );
     await enterAddress(savedAddress);
     expect(find.text('Energiefluss'), findsOneWidget);
     expect(find.text('523 W'), findsNothing);
@@ -242,6 +250,12 @@ void main() {
     expect(find.text('Lädt · 2,20 kW'), findsOneWidget);
     expect(find.textContaining('Ah'), findsNothing);
 
+    final timestamp = find.textContaining('Letzter erfolgreicher Abruf');
+    final lastSuccess = tester.widget<Text>(timestamp).data;
+    Finder solar(String value) => find.descendant(
+      of: find.byKey(const ValueKey('solar-energy')),
+      matching: find.text(value),
+    );
     connected = false;
     await tap(find.byTooltip('Startseite'));
     await tester.dragFrom(const Offset(170, 160), const Offset(0, 330));
@@ -249,9 +263,24 @@ void main() {
     expect(find.text('Energiefluss'), findsOneWidget);
     expect(find.text('Offline'), findsOneWidget);
     expect(find.textContaining('Prüfen Sie das Heim-WLAN'), findsOneWidget);
-    expect(find.textContaining('Letzter erfolgreicher Abruf'), findsOneWidget);
-    expect(find.text('Verbindung erneut versuchen'), findsOneWidget);
+    expect(tester.widget<Text>(timestamp).data, lastSuccess);
+    expect(find.text('Letzter Stand'), findsOneWidget);
+    expect(solar('4,82 kW'), findsOneWidget);
+    final retry = find.text('Verbindung erneut versuchen');
+    expect(
+      tester.getTopLeft(retry).dy,
+      lessThan(tester.getTopLeft(find.text('Energiefluss')).dy),
+    );
+    connected = true;
+    solarWatts = 0;
+    await tap(retry);
+    expect(requests, [savedAddress, savedAddress, savedAddress]);
+    expect(solar('0 W'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
+    expect(find.text('Letzter Stand'), findsNothing);
+    expect(retry, findsNothing);
 
+    connected = false;
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(app);
     expect(find.text('Anlage einrichten'), findsNothing);
@@ -261,13 +290,17 @@ void main() {
     expect(find.text('523 W'), findsNothing);
     expect(find.text('Offline'), findsOneWidget);
     expect(find.text('0 W'), findsNothing);
-    expect(requests, hasLength(3));
+    expect(solar('—'), findsOneWidget);
+    expect(find.text('Noch kein Messwert'), findsOneWidget);
+    expect(timestamp, findsNothing);
+    expect(requests, hasLength(4));
 
     connected = true;
-    watts = 0;
+    solarWatts = 710;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
+    expect(solar('710 W'), findsOneWidget);
     expect(find.text('Energiefluss'), findsOneWidget);
     expect(find.text('Live'), findsOneWidget);
     expect(find.textContaining('Letzter erfolgreicher Abruf'), findsOneWidget);
@@ -276,18 +309,72 @@ void main() {
     expect(field, findsOneWidget);
     await enterAddress(wrongAddress);
     expect(
-      find.textContaining('Der Wechselrichter antwortet nicht'),
+      tester
+          .getTopLeft(find.textContaining('Der Wechselrichter antwortet nicht'))
+          .dy,
+      lessThan(tester.getTopLeft(find.text('Zurück zur Anlage')).dy),
+    );
+    expect(
+      find.textContaining('Der Wechselrichter antwortet nicht').hitTestable(),
       findsOneWidget,
     );
 
+    await enterAddress(otherAddress);
+    expect(find.textContaining('ein anderer Wechselrichter'), findsOneWidget);
+    await tap(find.text('Zurück zur Anlage'));
+    expect(requests.last, savedAddress);
+    expect(find.text('Live'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
-    expect(requests.sublist(requests.length - 2), [wrongAddress, savedAddress]);
+    expect(requests.sublist(requests.length - 4), [
+      wrongAddress,
+      otherAddress,
+      savedAddress,
+      savedAddress,
+    ]);
     expect(find.text('Live'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'unreadable responses give settings advice, not a Wi-Fi diagnosis',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'language': 'en',
+        'inverter': ['192.168.10.2', 'TEST'],
+      });
+      final settings = AppSettings();
+      addTearDown(settings.dispose);
+      await settings.restore();
+      var timedOut = false;
+      await tester.pumpWidget(
+        RctMonitorApp(
+          settings: settings,
+          read: (_) async {
+            if (!timedOut) throw const FormatException();
+            throw TimeoutException('No reply');
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check the manufacturer'), findsOneWidget);
+      expect(find.textContaining('home Wi-Fi'), findsNothing);
+      timedOut = true;
+      final retry = find.text('Retry connection');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('home Wi-Fi'), findsOneWidget);
+      expect(
+        find.textContaining('inverter address. Try again.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Check the manufacturer'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'a pending refresh keeps the last live animation and only a failure turns the header red',
@@ -334,10 +421,7 @@ void main() {
       await tester.pump();
       expect(tester.widget<EnergyFlowDiagram>(chart).live, isFalse);
       expect(find.text('Offline'), findsOneWidget);
-      expect(
-        find.text('Prüfe, ob du mit deinem WLAN zu Hause verbunden bist.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Prüfen Sie das Heim-WLAN'), findsOneWidget);
       expect(
         tester.widget<Text>(timestamp).style?.color,
         Theme.of(tester.element(header)).colorScheme.error,
