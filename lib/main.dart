@@ -305,6 +305,7 @@ class _MonitorPageState extends State<_MonitorPage> {
     FocusScope.of(context).unfocus();
     if (await _monitor.connect(
           _address.text.trim(),
+          expectedSerial: _editing ? _monitor.serial : null,
           connection: _manufacturer == InverterManufacturer.huawei
               ? InverterConnection.huawei(
                   port: int.parse(_port.text),
@@ -587,6 +588,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                                       textInputAction: TextInputAction.done,
                                       decoration: InputDecoration(
                                         labelText: context.tr('IP-Adresse'),
+                                        errorMaxLines: 4,
                                         hintText: context.tr(
                                           'z. B. 192.168.1.25',
                                         ),
@@ -654,12 +656,20 @@ class _MonitorPageState extends State<_MonitorPage> {
                                 ],
                               ),
                             ),
+                          if (!_monitor.searching && (busy || error != null))
+                            Semantics(
+                              liveRegion: true,
+                              child: AppText(
+                                busy ? 'Verbindung wird geprüft …' : error!,
+                                style: text.bodyLarge,
+                              ),
+                            ),
                           if (_monitor.address != null)
                             TextButton(
                               onPressed: busy
                                   ? null
                                   : () {
-                                      setState(() => _editing = false);
+                                      _goHome();
                                       unawaited(_refresh());
                                     },
                               child: const AppText('Zurück zur Anlage'),
@@ -680,6 +690,18 @@ class _MonitorPageState extends State<_MonitorPage> {
                             error: error,
                             countdown: _secondsUntilRefresh,
                           ),
+                          if (error != null) ...[
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 56),
+                              ),
+                              onPressed: busy ? null : _refresh,
+                              child: const AppText(
+                                'Verbindung erneut versuchen',
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 16),
                           AppText('Energiefluss', style: text.titleLarge),
                           const SizedBox(height: 12),
@@ -732,32 +754,25 @@ class _MonitorPageState extends State<_MonitorPage> {
                           AppText(message, style: text.bodyLarge),
                         if (_monitor.archiveError case final message?)
                           AppText(message, style: text.bodyLarge),
-                        if (setup || _monitor.searching)
+                        if (_monitor.searching)
                           Semantics(
                             liveRegion: true,
                             child: AppText(
-                              _monitor.searching
-                                  ? 'Wechselrichter wird im Heimnetz gesucht …'
-                                  : busy
-                                  ? 'Verbindung wird geprüft …'
-                                  : error ?? '',
+                              'Wechselrichter wird im Heimnetz gesucht …',
                               style: text.bodyLarge,
                             ),
                           ),
                         if (!setup) ...[
                           const SizedBox(height: 16),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 56),
-                            ),
-                            onPressed: busy ? null : _refresh,
-                            child: AppText(
-                              error == null
-                                  ? 'Messwerte neu abrufen'
-                                  : 'Verbindung erneut versuchen',
-                            ),
-                          ),
-                          if (error != null && _monitor.canRecover)
+                          if (error == null)
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 56),
+                              ),
+                              onPressed: busy ? null : _refresh,
+                              child: const AppText('Messwerte neu abrufen'),
+                            )
+                          else if (_monitor.canRecover)
                             OutlinedButton(
                               onPressed: busy
                                   ? null

@@ -634,11 +634,11 @@ class Monitor extends ChangeNotifier {
                 'Prüfen Sie in FusionSolar, ob Modbus TCP am Wechselrichter, '
                 'Smart Dongle oder EMMA aktiviert ist.'
           : 'Keine Verbindung zur Anlage. Prüfen Sie das Heim-WLAN '
-                'und die Adresse des Wechselrichters.';
+                'und die aktuelle IP-Adresse im Router. Versuchen Sie es erneut.';
     } on TimeoutException {
       error =
-          'Der Wechselrichter antwortet nicht. Prüfen Sie, ob er '
-          'erreichbar ist, und versuchen Sie es erneut.';
+          'Der Wechselrichter antwortet nicht. Prüfen Sie das Heim-WLAN, '
+          'den Gerätestatus und die IP-Adresse. Versuchen Sie es erneut.';
     } on FormatException {
       error =
           'Die Anlage sendet keine lesbaren Messwerte. '
