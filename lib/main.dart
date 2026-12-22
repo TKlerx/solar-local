@@ -593,6 +593,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                                         ? 'Die IP-Adresse des EMMA steht in der Geräteliste Ihres Routers.'
                                         : 'Verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des Wechselrichters.',
                                   ),
+                                  const SizedBox(height: 16),
                                   Semantics(
                                     label: context.tr(
                                       _manufacturer ==
@@ -603,6 +604,8 @@ class _MonitorPageState extends State<_MonitorPage> {
                                           : 'IP-Adresse des Wechselrichters',
                                     ),
                                     child: TextFormField(
+                                      autovalidateMode: AutovalidateMode
+                                          .onUserInteractionIfError,
                                       controller: _address,
                                       enabled: !_monitor.busy,
                                       autocorrect: false,
@@ -637,6 +640,8 @@ class _MonitorPageState extends State<_MonitorPage> {
                                       InverterManufacturer.huawei) ...[
                                     const SizedBox(height: 16),
                                     TextFormField(
+                                      autovalidateMode: AutovalidateMode
+                                          .onUserInteractionIfError,
                                       controller: _port,
                                       enabled: !busy,
                                       keyboardType: TextInputType.number,
@@ -654,6 +659,8 @@ class _MonitorPageState extends State<_MonitorPage> {
                                         HuaweiConnectionMode.emma) ...[
                                       const SizedBox(height: 16),
                                       TextFormField(
+                                        autovalidateMode: AutovalidateMode
+                                            .onUserInteractionIfError,
                                         controller: _unit,
                                         enabled: !busy,
                                         keyboardType: TextInputType.number,

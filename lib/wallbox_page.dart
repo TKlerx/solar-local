@@ -374,6 +374,7 @@ class _SetupState extends State<_Setup> {
               const SizedBox(height: 16),
             ],
             TextFormField(
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               controller: _address,
               enabled: !widget.monitor.busy,
               decoration: InputDecoration(
@@ -391,6 +392,7 @@ class _SetupState extends State<_Setup> {
               title: const AppText('Erweitert'),
               children: [
                 TextFormField(
+                  autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                   controller: _port,
                   enabled: !widget.monitor.busy,
                   decoration: InputDecoration(labelText: context.tr('Port')),
@@ -405,6 +407,7 @@ class _SetupState extends State<_Setup> {
                 if (_model == WallboxModel.huawei) ...[
                   const SizedBox(height: 16),
                   TextFormField(
+                    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     controller: _unit,
                     enabled: !widget.monitor.busy,
                     decoration: InputDecoration(

@@ -286,6 +286,9 @@ void main() {
       expect(calls, isEmpty);
       expect(find.text('Geräteadresse: 0–247'), findsOneWidget);
       await tester.enterText(fields.at(2), '0');
+      await tester.pumpAndSettle();
+      expect(find.text('Geräteadresse: 0–247'), findsNothing);
+      expect(calls, isEmpty);
       await tester.ensureVisible(connect);
       await tester.tap(connect);
       await tester.pumpAndSettle();
@@ -680,7 +683,17 @@ void main() {
     await tester.tap(find.text('Erweitert'));
     await tester.pumpAndSettle();
     final fields = find.byType(EditableText);
+    await tester.enterText(fields.at(0), '999.0.0.1');
+    final save = find.text('Verbinden und speichern');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final warning = find.text('Bitte eine IP-Adresse im Heimnetz eingeben.');
+    expect(warning, findsOneWidget);
     await tester.enterText(fields.at(0), '192.168.10.4');
+    await tester.pumpAndSettle();
+    expect(warning, findsNothing);
+    expect(calls, isEmpty);
     await tester.enterText(fields.at(2), '255');
     final connect = find.text('Verbinden und speichern');
     await tester.ensureVisible(connect);
