@@ -277,10 +277,7 @@ class _MonitorPageState extends State<_MonitorPage> {
 
   void _openWallbox() => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => WallboxPage(
-        monitor: _wallbox,
-        viaEmma: _monitor.reading?.energy.details['wallboxPresent'] == 1,
-      ),
+      builder: (_) => WallboxPage(monitor: _wallbox, site: _monitor),
     ),
   );
 
@@ -381,10 +378,18 @@ class _MonitorPageState extends State<_MonitorPage> {
         ),
         title: const AppText('Solaranlage'),
         actions: [
-          IconButton(
-            onPressed: _openWallbox,
-            tooltip: context.tr('Wallbox verbinden'),
-            icon: const Icon(Icons.ev_station_outlined),
+          ListenableBuilder(
+            listenable: _dashboard,
+            builder: (context, _) => IconButton(
+              onPressed: _openWallbox,
+              tooltip: context.tr(
+                _wallbox.connection != null ||
+                        _monitor.reading?.energy.details['wallboxPresent'] == 1
+                    ? 'Wallbox'
+                    : 'Wallbox verbinden',
+              ),
+              icon: const Icon(Icons.ev_station_outlined),
+            ),
           ),
           if (widget.settings case final settings?)
             IconButton(

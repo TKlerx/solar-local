@@ -68,6 +68,49 @@ class AppText extends StatelessWidget {
 }
 
 const _english = {
+  'Wallbox-Modell': 'Charger model',
+  'Verbindung ändern': 'Change connection',
+  'Automatisch erkannt · Keine Einrichtung nötig':
+      'Detected automatically · No setup needed',
+  'Prüfe die Verbindung zu EMMA im Heim-WLAN.':
+      'Check your connection to EMMA on your home Wi-Fi.',
+  'Wieder über EMMA lesen': 'Switch back to EMMA',
+  'Direkte Verbindung entfernen?': 'Remove direct connection?',
+  'Die App liest die Wallbox wieder über EMMA. Der Ladevorgang läuft unverändert weiter.':
+      'The app will read the charger via EMMA again. Charging is unaffected.',
+  'Nur das lokale Profil wird entfernt. Der Ladevorgang läuft unverändert weiter.':
+      'Only the local profile will be removed. Charging is unaffected.',
+  'Abbrechen': 'Cancel',
+  'Entfernen': 'Remove',
+  'Erweitert': 'Advanced',
+  'Prüfe Port und Geräteadresse unter „Erweitert“.':
+      'Check the port and unit ID under Advanced.',
+  'Experimentell · Bisher nur im Simulator geprüft':
+      'Experimental · Tested with a simulator only',
+  'Schritt für Schritt': 'Step by step',
+  'So funktioniert EMMA': 'How EMMA works',
+  'Prüfe in FusionSolar, ob der SCharger in derselben Anlage wie EMMA erscheint.':
+      'In FusionSolar, check that the SCharger and EMMA belong to the same plant.',
+  'Verbinde Solaranlage im Heim-WLAN über Huawei EMMA. Die Wallbox wird automatisch übernommen.':
+      'On your home Wi-Fi, connect Solaranlage via Huawei EMMA. The charger appears automatically.',
+  'Tippe auf „Wallbox aktualisieren“. Bei „Bereit“ sind 0 kW normal. Eine zweite Verbindung ist nicht nötig.':
+      'Tap “Refresh EV charger”. A reading of 0 kW is normal when ready. No second connection is needed.',
+  'Verbinde dein Gerät und die Wallbox mit demselben Heimnetz. Im Gast-WLAN sind Geräte oft voneinander getrennt.':
+      'Connect your device and charger to the same home network. Guest Wi-Fi often isolates devices.',
+  'Prüfe die lokale Modbus-TCP-Freigabe am SCharger. Bei Anbindung über EMMA nutze die automatische Erkennung der Anlage.':
+      'Check that local Modbus TCP is enabled on the SCharger. With EMMA, use automatic detection through the plant.',
+  'Aktiviere in der go-e App die lokale HTTP API v2. Benötigt wird Firmware 051.4 oder neuer. Ein Cloud-Token ist nicht nötig.':
+      'Enable the local HTTP API v2 in the go-e app. Requires firmware 051.4 or newer. No cloud token needed.',
+  'Prüfe die P30-Serie und Modbus TCP. Unterstützt werden c ab 3.10.16 und x ab 1.11 mit Geräteadresse 255.':
+      'Check your P30 series and Modbus TCP. Use c series 3.10.16 or later or x series 1.11 or later with unit ID 255.',
+  'Starte die Suche oder gib die IP der Wallbox aus dem Router ein. Passe Port und Geräteadresse bei Bedarf unter „Erweitert“ an.':
+      'Search or enter the charger IP from your router. Adjust the port and unit ID under Advanced if needed.',
+  'Öffne im Router die Liste der Heimnetzgeräte und übernimm die lokale IPv4-Adresse der Wallbox.':
+      'Find the charger in the device list on your router and enter its local IPv4 address.',
+  'Tippe auf „Verbinden und speichern“. Erst nach einer gültigen Messung wird das Profil gespeichert.':
+      'Tap “Connect and save”. The profile is saved after a valid reading.',
+  'Keine gültige Antwort. Prüfe Heim-WLAN, IP-Adresse und HTTP API v2 in der go-e App.':
+      'No valid response. Check your home Wi-Fi, the IP address and HTTP API v2 in the go-e app.',
   'MAC-Adresse des Endpunkts': 'Endpoint MAC address',
   'Im Hintergrund messen': 'Record in the background',
   'Nur am bestätigten Heim-WLAN': 'Only on the confirmed home Wi-Fi',
