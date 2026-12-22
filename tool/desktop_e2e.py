@@ -36,12 +36,16 @@ def local_address():
     raise SystemExit("The fixture requires a private IPv4 address on this computer.")
 
 
-def wait_for_reading(app, database, after=0):
-    deadline = monotonic() + 15
+def wait_for_reading(app, database, after, phase):
+    # A cold Windows runner may miss the first read. Allow the normal
+    # 30-second refresh to finish while still requiring a fresh database row.
+    deadline = monotonic() + 60
+    state = "database missing"
     while monotonic() < deadline:
         if app.poll() is not None:
             raise RuntimeError(f"Solaranlage exited with code {app.returncode}")
         if database.exists():
+            state = "waiting for samples table"
             with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
                 # The file can appear before the app commits its initial schema.
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'samples'").fetchone():
@@ -50,10 +54,11 @@ def wait_for_reading(app, database, after=0):
                         "WHERE serial = ? AND observed_ms > ? ORDER BY observed_ms DESC LIMIT 1",
                         (SERIAL, after),
                     ).fetchone()
+                    state = "no newer sample for the EMMA profile"
                     if row:
                         return row[0], json.loads(row[1])
         sleep(0.1)
-    raise TimeoutError("The app did not archive a new EMMA reading.")
+    raise TimeoutError(f"EMMA {phase} timed out after 60s ({state}).")
 
 
 @contextmanager
@@ -114,7 +119,7 @@ def main():
                         with process([str(app)], env=env, stdout=log,
                                      stderr=subprocess.STDOUT) as running:
                             # A late write from the first process cannot satisfy restart.
-                            observed, reading = wait_for_reading(running, database, observed)
+                            observed, reading = wait_for_reading(running, database, observed, phase)
                             details = reading["details"]
                             actual = (reading["solar"], reading["home"], reading["grid"],
                                       reading["charge"], details["emmaInverter2AcWatts"],

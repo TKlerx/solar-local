@@ -55,7 +55,7 @@ def mutations():
     # The mutation tool edits its inputs. Never run it on the working tree.
     with tempfile.TemporaryDirectory(prefix="rct-mutations-") as directory:
         work = Path(directory)
-        for folder in ("lib", "test"):
+        for folder in ("lib", "test", "licenses"):
             shutil.copytree(ROOT / folder, work / folder)
         for file in ("pubspec.yaml", "pubspec.lock", config):
             (work / file).parent.mkdir(exist_ok=True)
