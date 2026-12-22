@@ -79,7 +79,7 @@ jobs:
       - name: Build and verify side-by-side Dev APK
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         env:
-          ORG_GRADLE_PROJECT_rctDevBuild: ${{ github.run_number }}
+          ORG_GRADLE_PROJECT_RCT_DEV_BUILD: ${{ github.run_number }}
         run: |
           flutter build apk --release
           apk=build/app/outputs/flutter-apk/app-release.apk

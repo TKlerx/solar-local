@@ -6,7 +6,8 @@ plugins {
 
 // Opt-in side-by-side installation when an existing APK uses another key.
 val previewInstall = providers.gradleProperty("rctPreviewInstall").orNull == "true"
-val devBuild = providers.gradleProperty("rctDevBuild").orNull?.toInt()
+// Dart uppercases environment keys on Windows; use the same spelling on CI.
+val devBuild = providers.gradleProperty("RCT_DEV_BUILD").orNull?.toInt()
 require(devBuild == null || (!previewInstall && devBuild > 0))
 
 android {
