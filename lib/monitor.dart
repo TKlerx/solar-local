@@ -78,6 +78,13 @@ class Monitor extends ChangeNotifier {
       !connection.isHuawei ||
       (readNeighbors != null && connection.endpointMac != null);
   bool get live => _readInSession && error == null;
+  int? discoveredUnit(InverterCandidate device) {
+    final config = _discovered[device]?.connection;
+    return config?.huaweiMode == HuaweiConnectionMode.direct
+        ? config?.unitId
+        : null;
+  }
+
   String discoveredModel(InverterCandidate device) =>
       _discovered[device]?.model ?? 'RCT Power';
 

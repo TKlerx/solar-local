@@ -113,15 +113,16 @@ ThemeData _theme(Brightness brightness) {
     seedColor: const Color(0xff206653),
     brightness: brightness,
   );
+  final background = brightness == Brightness.light
+      ? const Color(0xfff6f8f5)
+      : const Color(0xff101916);
   return ThemeData(
     colorScheme: scheme,
     brightness: brightness,
-    scaffoldBackgroundColor: brightness == Brightness.light
-        ? const Color(0xfff6f8f5)
-        : const Color(0xff101916),
-    appBarTheme: const AppBarTheme(
+    scaffoldBackgroundColor: background,
+    appBarTheme: AppBarTheme(
       centerTitle: false,
-      backgroundColor: Colors.transparent,
+      backgroundColor: background,
       scrolledUnderElevation: 0,
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -369,6 +370,34 @@ class _MonitorPageState extends State<_MonitorPage> {
     super.dispose();
   }
 
+  List<Widget> _discoveryControls(BuildContext context, bool busy) => [
+    FilledButton.icon(
+      onPressed: busy ? null : () => _monitor.search(),
+      icon: const Icon(Icons.search),
+      label: const AppText('Wechselrichter suchen'),
+    ),
+    if (_monitor.searching)
+      TextButton(
+        onPressed: _monitor.cancelSearch,
+        child: const AppText('Suche abbrechen'),
+      ),
+    for (final candidate in _monitor.candidates)
+      Card(
+        margin: const EdgeInsets.only(top: 6),
+        child: ListTile(
+          leading: const Icon(Icons.solar_power_outlined),
+          title: Text(_monitor.discoveredModel(candidate)),
+          subtitle: Text(
+            _monitor.discoveredUnit(candidate) != null
+                ? '${candidate.address} · ${context.tr("Modbus-Geräteadresse")} ${_monitor.discoveredUnit(candidate)}'
+                : candidate.address,
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _monitor.busy ? null : () => _connectCandidate(candidate),
+        ),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -445,31 +474,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                             style: text.bodyLarge,
                           ),
                           const SizedBox(height: 24),
-                          FilledButton.icon(
-                            onPressed: busy ? null : () => _monitor.search(),
-                            icon: const Icon(Icons.search),
-                            label: const AppText('Wechselrichter suchen'),
-                          ),
-                          if (_monitor.searching)
-                            TextButton(
-                              onPressed: _monitor.cancelSearch,
-                              child: const AppText('Suche abbrechen'),
-                            ),
-                          for (final candidate in _monitor.candidates)
-                            Card(
-                              margin: const EdgeInsets.only(top: 6),
-                              child: ListTile(
-                                leading: const Icon(Icons.solar_power_outlined),
-                                title: Text(
-                                  _monitor.discoveredModel(candidate),
-                                ),
-                                subtitle: Text(candidate.address),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: _monitor.busy
-                                    ? null
-                                    : () => _connectCandidate(candidate),
-                              ),
-                            ),
+                          ..._discoveryControls(context, busy),
                           const SizedBox(height: 16),
                           DropdownButtonFormField<InverterManufacturer>(
                             isExpanded: true,

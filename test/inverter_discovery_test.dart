@@ -7,8 +7,47 @@ import 'package:rct_monitor/inverter_discovery.dart';
 import 'package:rct_monitor/monitor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/modbus_server.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a shared Huawei gateway returns both serials on their own units',
+    () async {
+      final gateway = await ModbusServer.start(
+        (_, _) => null,
+        pduReply: (unit, request) {
+          expect(request.first, 3);
+          final register = request[1] * 256 + request[2];
+          final bytes = switch (register) {
+            30000 => textRegisters('SUN2000-TEST', 15),
+            30015 => textRegisters('TEST-$unit', 10),
+            _ => throw StateError('Unexpected identity register'),
+          };
+          return [3, bytes.length, ...bytes];
+        },
+      );
+      addTearDown(gateway.close);
+      final found = await discoverHuaweiAt(
+        '127.0.0.1',
+        gateway.port,
+        () => false,
+      );
+      expect(found.map((entry) => entry.device.serial), ['TEST-1', 'TEST-2']);
+      expect(found.map((entry) => entry.connection.unitId), [1, 2]);
+      expect(
+        found.every((entry) => entry.connection.port == gateway.port),
+        isTrue,
+      );
+      final count = gateway.requests.length;
+      expect(
+        await discoverHuaweiAt('127.0.0.1', gateway.port, () => true),
+        isEmpty,
+      );
+      expect(gateway.requests, hasLength(count));
+    },
+  );
 
   test('restoring profiles waits for the ongoing live read', () async {
     // Returning from the Android file picker may trigger a live refresh.
