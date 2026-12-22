@@ -2,6 +2,15 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 extension AppTranslation on BuildContext {
+  String readingInterval(DateTime start, DateTime end) {
+    final finish = DateUtils.isSameDay(start.toLocal(), end.toLocal())
+        ? MaterialLocalizations.of(
+            this,
+          ).formatTimeOfDay(TimeOfDay.fromDateTime(end.toLocal()))
+        : readingTime(end);
+    return '${readingTime(start)} – $finish';
+  }
+
   String readingTime(DateTime time) {
     final localizations = MaterialLocalizations.of(this);
     final local = time.toLocal();
@@ -68,6 +77,10 @@ class AppText extends StatelessWidget {
 }
 
 const _english = {
+  'Messlücken': 'Measurement gaps',
+  'Zeiten zwischen aufgezeichneten Messungen':
+      'Intervals between recorded readings',
+  'Die letzten 10 Lücken werden angezeigt.': 'Showing the 10 most recent gaps.',
   'MAC-Adresse des Endpunkts': 'Endpoint MAC address',
   'Im Hintergrund messen': 'Record in the background',
   'Nur am bestätigten Heim-WLAN': 'Only on the confirmed home Wi-Fi',

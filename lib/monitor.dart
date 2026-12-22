@@ -78,6 +78,13 @@ class Monitor extends ChangeNotifier {
       !connection.isHuawei ||
       (readNeighbors != null && connection.endpointMac != null);
   bool get live => _readInSession && error == null;
+  int? discoveredUnit(InverterCandidate device) {
+    final config = _discovered[device]?.connection;
+    return config?.huaweiMode == HuaweiConnectionMode.direct
+        ? config?.unitId
+        : null;
+  }
+
   String discoveredModel(InverterCandidate device) =>
       _discovered[device]?.model ?? 'RCT Power';
 
@@ -344,15 +351,17 @@ class Monitor extends ChangeNotifier {
     if (device == null || !backgroundSampling || archive == null) {
       return;
     }
-    final latest = reading;
-    if (latest != null &&
-        DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
-      return;
-    }
     await _update(
       device.address,
       config: connection,
       beforeBackgroundRead: () async {
+        // The foreground may have recorded a sample since restoreSetup.
+        // Check the shared archive while holding the device read lock.
+        final latest = await archive!.latest(device.serial);
+        if (latest != null &&
+            DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
+          return false;
+        }
         final wifi = await currentWifi();
         if (wifi == null || !homeWifi.contains(wifi)) return false;
         final settings = await SharedPreferences.getInstance();

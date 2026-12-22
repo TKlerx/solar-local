@@ -15,6 +15,32 @@ class EnergyArchive {
 
   static final shared = EnergyArchive();
   static const resolution = Duration(minutes: 5);
+  // The graph and the list of missing intervals must use the same cadence.
+  static bool hasGap(EnergySample previous, EnergySample next) {
+    final background =
+        previous.energy.details['backgroundSample'] == 1 ||
+        next.energy.details['backgroundSample'] == 1;
+    final limit = background ? const Duration(minutes: 20) : resolution;
+    return _bucket(next.time) - _bucket(previous.time) > limit.inMilliseconds;
+  }
+
+  static int _bucket(DateTime time) {
+    final timestamp = time.millisecondsSinceEpoch;
+    return timestamp - timestamp % resolution.inMilliseconds;
+  }
+
+  static Iterable<({DateTime after, DateTime before})> missingIntervals(
+    List<EnergySample> samples,
+  ) sync* {
+    for (var index = 1; index < samples.length; index++) {
+      final previous = samples[index - 1];
+      final next = samples[index];
+      if (hasGap(previous, next)) {
+        yield (after: previous.time, before: next.time);
+      }
+    }
+  }
+
   static const _table = 'samples';
 
   final Future<Database> Function() _open;
@@ -79,7 +105,7 @@ class EnergyArchive {
     }
     return {
       'serial': sample.energy.serial,
-      'bucket_ms': timestamp - timestamp % resolution.inMilliseconds,
+      'bucket_ms': _bucket(sample.time),
       'observed_ms': timestamp,
       'reading': jsonEncode(reading),
     };

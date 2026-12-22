@@ -30,7 +30,7 @@ flutter test
 flutter build apk --release
 ```
 
-Die APK unter `build/app/outputs/flutter-apk/app-release.apk` wird für die private Installation mit dem lokalen Debug-Schlüssel signiert.
+Ohne lokale Signierungskonfiguration verwendet die APK unter `build/app/outputs/flutter-apk/app-release.apk` den Debug-Schlüssel. Für parallele Tests neben einer Play-Installation verwende die Vorschau.
 
 ## Windows
 
@@ -56,7 +56,7 @@ flutter build linux --release
 ./build/linux/x64/release/bundle/solaranlage
 ```
 
-In einer grafischen Linux-Sitzung prüft `python3 tool/linux_e2e.py` das kompilierte Programm mit einer lokalen EMMA-Simulation. Der Test legt ein temporäres Profil an, prüft die gespeicherten Anlagen-, Wechselrichter- und Wallboxwerte und wiederholt den Abruf nach einem Neustart. Python 3, `ip` und `dart` müssen verfügbar sein. `--app` akzeptiert auch das ausführbare Programm aus dem entpackten Paket.
+In einer grafischen Linux-Sitzung prüft `python3 tool/desktop_e2e.py` das kompilierte Programm mit einer lokalen EMMA-Simulation. Der Test legt ein temporäres Profil an, prüft die gespeicherten Anlagen-, Wechselrichter- und Wallboxwerte und wiederholt den Abruf nach einem Neustart. Python 3, `ip` und `dart` müssen verfügbar sein. `--app` akzeptiert auch das ausführbare Programm aus dem entpackten Paket.
 
 ## Huawei und Wallbox (experimentell)
 
@@ -80,12 +80,24 @@ ORG_GRADLE_PROJECT_rctPreviewInstall=true flutter build apk --release --target-p
 
 Die Vorschau verwendet die App-ID `de.klerx.solarlocal.preview` und besitzt einen eigenen Datenspeicher. Eine in der bisherigen App exportierte Sicherung kann über ihre Einstellungen importiert werden. Der reguläre Build **Solaranlage** verwendet `de.klerx.solarlocal`.
 
+## Google Play Beta
+
+Für einen Einladungs-Betatest in der Play Console **Geschlossener Test** wählen. Für einen ersten Test mit einer kleinen Gruppe steht **Interner Test** zur Verfügung. Beide verwenden das reguläre Android-Paket der App. [Play Console · Test-Tracks](https://support.google.com/googleplay/android-developer/answer/9845334)
+
+Entwicklung und Tests auf dem eigenen Gerät laufen über `dev`. Markiere für den geschlossenen Test den Quellstand, aus dem das Bundle entsteht, mit einem Git-Tag. Übernimm nach erfolgreichem Test diesen Stand per PR nach `main` und verwende in Play Console für die Produktion das bereits getestete Bundle. Hat `dev` inzwischen weitere Änderungen, erstelle den Release-Branch vom markierten Stand. [Play Console · Release vorbereiten](https://support.google.com/googleplay/android-developer/answer/9859348)
+
+Lege für das App Bundle nach der [Flutter-Anleitung](https://docs.flutter.dev/deployment/android#sign-the-app) einen Upload-Schlüssel und lokal die ignorierte Datei `android/key.properties` an. Sie enthält `storeFile`, `storePassword`, `keyAlias` und `keyPassword`. Ein relativer `storeFile`-Pfad bezieht sich auf `android/`. Verwahre den Upload-Schlüssel und die Zugangsdaten außerhalb des Repositorys.
+
+Erstelle das Bundle mit dem JDK, Flutter und [bundletool](https://github.com/google/bundletool/releases) über `python3 tool/play_bundle.py --last-code 10 --bundletool /pfad/bundletool-all.jar`. Ersetze 10 durch den höchsten bisher in allen Play-Tracks verwendeten Versionscode (bei der ersten Veröffentlichung 0). Das Skript wählt mindestens den nächsten Code und prüft Signatur, Paket-ID, Version und Lizenztexte. Gib bei bestehenden Apps zusätzlich `--upload-sha256 FINGERABDRUCK` mit dem SHA-256-Wert des Upload-Zertifikats aus der Play Console an. Bei einer Abweichung bricht die Prüfung ab. Verwende nur ein Bundle, dessen Prüfung erfolgreich abgeschlossen wurde. Die AAB-Datei entsteht unter `build/app/outputs/bundle/release/app-release.aab`.
+
+Bei Updates bleiben die Paket-ID und der Play-App-Signaturschlüssel gleich. Die Versionsnummer für die Anzeige pflegst du in `pubspec.yaml`. Die frühere Preview und `de.rctmonitor.rct_monitor` besitzen eigene Datenverzeichnisse. Exportiere dort vor dem Wechsel eine Sicherung und prüfe nach dem Import die Profile und den Verlauf. Bestätige das Heim-WLAN erneut.
+
 ## Android-Integrationstest
 
 Starte in Android Studio einen separaten Emulator ohne installierten RCT Monitor. Ermittle seine Geräte-ID mit `adb devices`. Führe mit Python 3, Flutter, `adb` und `uvx` im Suchpfad das Testskript aus:
 
 ```text
-python3 tool/android_e2e.py emulator-5554
+python3 tool/ci.py --e2e android --device emulator-5554
 ```
 
 Das Skript startet den Referenzsimulator auf `127.0.0.1:8899` und prüft auf Android die Einrichtung und die Anzeige von `0 W`. Anschließend beendet es den App-Prozess und prüft nach dem erneuten Start, dass die App mit der gespeicherten Einrichtung wieder einen Live-Wert liest. Nach dem Test entfernt das Skript die Testinstallation.
@@ -105,29 +117,40 @@ Der Probe liest Seriennummer und AC-Leistung. Für den ersten Befehl kann in ein
 uvx --from "rctclient[cli] @ git+https://github.com/svalouch/python-rctclient.git@636aabf077998f2e79f120acba3fcca160ff2026" rctclient simulator
 ```
 
+## Lokale CI und GitHub Actions
+
+Die Workflows verwenden dieselben Befehle wie die lokale Prüfung. Python 3.10+, Flutter 3.50.3 mit Dart und Node.js mit `npx` müssen im Suchpfad liegen. Unter Windows ggf. `python` statt `python3` verwenden. Bei fehlenden Werkzeugen oder fehlgeschlagenen Prüfungen endet der Lauf mit einem Fehlercode.
+
+| Befehl | Umfang |
+| --- | --- |
+| `python3 tool/ci.py --quick` | Lockdatei, Codeint, Formatierung, Analyse, Unit- und Widget-Tests |
+| `python3 tool/ci.py --full` | Schnelle Prüfungen, Mutationstests und Sicherheitsprüfungen |
+| `python3 tool/ci.py --security` | Nur Semgrep, Trivy und OSV-Scanner |
+| `python3 tool/ci.py --e2e android --device emulator-5554` | Separater Emulator mit RCT-Referenzsimulator wie oben beschrieben |
+| `python3 tool/ci.py --e2e linux` | Linux-Release bauen und mit EMMA testen, ohne Bildschirm mit `xvfb-run -a` starten |
+| `python3 tool/ci.py --e2e windows` | Windows-Release bauen und mit EMMA testen. Separates Testkonto verwenden. Bei vorhandenem Profil unter `%APPDATA%/de.rctmonitor/Solaranlage` bricht der Test ab. |
+
+Die Plattformtests laufen separat und benötigen die jeweilige Build-Umgebung. Für die Desktop-Simulation ist eine lokale private IPv4-Adresse erforderlich. Nach dem Neustart muss ein neuer Messwert im Archiv stehen. GitHub Actions führt die Linux- und Android-Tests im Android-Workflow aus, den Windows-Test im Windows-Workflow.
+
+Für `--security` und `--full` im Suchpfad installieren
+
+- Semgrep 1.189.0 (`uv tool install semgrep==1.189.0`) prüft lokale Regeln für Zertifikatsprüfung und Shell-Aufrufe in `tool/semgrep.yml`.
+- [Trivy](https://github.com/aquasecurity/trivy/releases/tag/v0.77.0) prüft Dateien auf Geheimnisse, Fehlkonfigurationen und bekannte Schwachstellen ab Schweregrad HIGH.
+- [OSV-Scanner](https://github.com/google/osv-scanner/releases/tag/v2.8.0) prüft die Pakete aus `pubspec.lock` und meldet jeden Treffer als Fehler. Die Abfrage benötigt Netzwerkzugriff.
+
 ## Codequalität
 
-Die Android-Validierung prüft Dart-Formatierung, Analyse, Tests und die folgenden Grenzwerte für den Produktionscode in `bin/` und `lib/`. Die Grenzwerte liegen knapp über dem Stand bei Einführung der Prüfung.
+Für den Produktionscode in `bin/` und `lib/` gelten folgende Obergrenzen.
 
 | Codeint-Messwert | Obergrenze |
 | --- | ---: |
-| Duplizierte Quelltextzeilen | 0,6 % |
-| Gewichteter Anteil von Funktionen mit hoher zyklomatischer Komplexität (Codeint-Erosion) | 68 % |
-| Kognitive Komplexität nach Codeint | 56 % |
+| Duplizierte Quelltextzeilen | 0,4 % |
+| Gewichteter Anteil von Funktionen mit hoher zyklomatischer Komplexität (Codeint-Erosion) | 66 % |
+| Kognitive Komplexität nach Codeint | 52 % |
+| Zyklomatische / kognitive Komplexität pro gemeldeter Funktion | 50 / 94 |
 | Zyklische Imports | 0 % |
 
-```sh
-npx --yes --package=codeint@0.13.0 codeint check --format text
-dart format --output=none --set-exit-if-changed bin lib test tool
-```
-
-Der gezielte Mutationstest verändert sechs Stellen in der Verbindungsvalidierung und der RCT-Prüfsumme. Die Tests müssen alle sechs Änderungen ohne Zeitüberschreitung erkennen. Das Werkzeug ändert die geprüften Dateien vorübergehend. Führe es in einem sauberen Checkout aus.
-
-```sh
-flutter pub get --enforce-lockfile
-dart pub global activate mutation_test 1.8.1
-dart pub global run mutation_test --no-builtin --format none --output build/quality/mutation tool/mutation.xml
-```
+Der CI-Befehl `--full` führt `mutation_test` 1.8.1 in einer temporären Kopie aus. Die Tests müssen alle 13 Änderungen an Verbindungsvalidierung, RCT-Prüfsumme, Huawei-Messwerten, Modbus-Antworten, Zeitgrenzen und Sicherungswiederherstellung ohne Zeitüberschreitung erkennen.
 
 ## Planung
 
