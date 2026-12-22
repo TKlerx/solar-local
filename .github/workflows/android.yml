@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      sign_apk:
+        description: Sign the validated APK on dev (requires approval, no publication)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,8 +68,43 @@ jobs:
         run: flutter build apk --release
       - name: Verify packaged open-source notices
         run: python3 tool/check_android_notices.py build/app/outputs/flutter-apk/app-release.apk
+      - name: Test APK signing with a disposable key
+        run: python3 tool/check_android_signing.py build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: rct-monitor-android
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  sign-android:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.sign_apk
+    needs: validate-android
+    environment: android-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout: tool/sign_android.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: rct-monitor-android
+          path: validation
+      - name: Ensure signing tools are installed
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign and verify the release certificate
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: python3 tool/sign_android.py validation/app-release.apk solar-local.apk
+      - name: Generate checksum
+        run: sha256sum solar-local.apk > solar-local.apk.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: solar-local-signed
+          path: |
+            solar-local.apk
+            solar-local.apk.sha256
           if-no-files-found: error
