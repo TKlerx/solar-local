@@ -1,5 +1,9 @@
 # RCT Monitor
 
+**[Solaranlage Dev für Android herunterladen](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk)** · [SHA-256](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk.sha256) · [Build und Commit](https://github.com/TKlerx/solar-local/releases/tag/dev-latest)
+
+Die Entwicklungsversion mit violettem DEV-Symbol wird nach erfolgreicher Android-Prüfung auf `dev` aktualisiert. Sie ist keine stabile Version. Sie läuft neben Solaranlage und Preview mit eigenen Einstellungen und Daten. Zum Aktualisieren das neue Dev-APK über die vorhandene Dev-App installieren, nicht vorher deinstallieren. Die Links sind ab der ersten erfolgreichen Veröffentlichung verfügbar.
+
 App für Android, Windows und Linux zur Überwachung einer RCT-Power- oder Huawei-Anlage im Heimnetz. **Solaranlage** zeigt die aktuelle PV-Erzeugung, Netzbezug oder Einspeisung, den Nettoverbrauch im Haus und den Ladezustand der Batterie. Bewegte Punkte zeigen die Richtung aktiver Energieflüsse. Bei einem Verbindungsfehler bleiben die letzten lokal gespeicherten Werte sichtbar und die Animation pausiert.
 
 ## Einrichten
