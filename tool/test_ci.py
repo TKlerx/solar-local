@@ -3,6 +3,27 @@ import unittest
 from unittest.mock import patch
 
 import ci
+import play_bundle
+
+
+class PlayReleaseTest(unittest.TestCase):
+    def test_version_code_advances_across_tracks(self):
+        self.assertEqual(play_bundle.next_code(11, 0), 11)
+        self.assertEqual(play_bundle.next_code(11, 11), 12)
+        self.assertEqual(play_bundle.next_code(11, 230), 231)
+        self.assertEqual(play_bundle.next_code(11, 2099999999), 2100000000)
+        for last in (-1, 2100000000):
+            with self.assertRaises(SystemExit):
+                play_bundle.next_code(11, last)
+
+    def test_upload_certificate_must_match(self):
+        digest = ":".join(["AB"] * 32)
+        certificate = f"Owner: CN=Release\n SHA256: {digest}"
+        self.assertEqual(play_bundle.check_certificate(certificate, "ab" * 32), digest)
+        for invalid, expected in [(certificate, "cd" * 32), ("", None),
+                                  ("Android Debug " + certificate, None)]:
+            with self.assertRaises(SystemExit):
+                play_bundle.check_certificate(invalid, expected)
 
 
 class RunnerTest(unittest.TestCase):

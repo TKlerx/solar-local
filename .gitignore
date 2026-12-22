@@ -4,3 +4,10 @@ build/
 .idea/
 *.iml
 __pycache__/
+
+# Local Android signing material
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx

@@ -8,7 +8,25 @@ plugins {
 
 // Opt-in side-by-side installation when an existing APK uses another key.
 val previewInstall = providers.gradleProperty("rctPreviewInstall").orNull == "true"
-val uploadProperties = rootProject.file("key.properties")
+val uploadProperties = rootProject.file(
+    providers.gradleProperty("solarUploadProperties").getOrElse("key.properties")
+)
+
+// Local APKs can use debug signing. A Play bundle must have an upload key.
+val requirePlaySigning = tasks.register("requirePlaySigning") {
+    val configured = !previewInstall && uploadProperties.isFile
+    doLast {
+        check(configured) {
+            "Release bundles require an upload key in android/key.properties and the regular app ID."
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "signReleaseBundle" || name == "bundleRelease") {
+        dependsOn(requirePlaySigning)
+    }
+}
 
 android {
     namespace = "de.klerx.solarlocal"
@@ -26,8 +44,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        // ponytail: This private APK targets 36. Add the Android 17 runtime
-        // local-network permission before moving to target 37.
+        // Add the Android 17 local-network permission flow before targeting 37.
         targetSdk = 36
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -49,7 +66,11 @@ android {
         signingConfigs.create("playUpload") {
             storeFile = rootProject.file(uploadProperty("storeFile"))
             storePassword = uploadProperty("storePassword")
-            keyAlias = uploadProperty("keyAlias")
+            keyAlias = uploadProperty("keyAlias").also {
+                require(!it.equals("androiddebugkey", ignoreCase = true)) {
+                    "Use the Play upload key instead of the Android debug key."
+                }
+            }
             keyPassword = uploadProperty("keyPassword")
         }
     } else {

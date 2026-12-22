@@ -30,7 +30,7 @@ flutter test
 flutter build apk --release
 ```
 
-Die APK unter `build/app/outputs/flutter-apk/app-release.apk` wird für die private Installation mit dem lokalen Debug-Schlüssel signiert.
+Ohne lokale Signierungskonfiguration verwendet die APK unter `build/app/outputs/flutter-apk/app-release.apk` den Debug-Schlüssel. Für parallele Tests neben einer Play-Installation verwende die Vorschau.
 
 ## Windows
 
@@ -88,7 +88,9 @@ Entwicklung und Tests auf dem eigenen Gerät laufen über `dev`. Markiere für d
 
 Lege für das App Bundle nach der [Flutter-Anleitung](https://docs.flutter.dev/deployment/android#sign-the-app) einen Upload-Schlüssel und lokal die ignorierte Datei `android/key.properties` an. Sie enthält `storeFile`, `storePassword`, `keyAlias` und `keyPassword`. Ein relativer `storeFile`-Pfad bezieht sich auf `android/`. Verwahre den Upload-Schlüssel und die Zugangsdaten außerhalb des Repositorys.
 
-Mit `flutter build appbundle --release` entsteht `build/app/outputs/bundle/release/app-release.aab`. Prüfe vor dem Upload, dass das Bundle mit dem Upload-Schlüssel signiert ist. Ohne `android/key.properties` verwendet der Build den Debug-Schlüssel für lokale Tests. Die separat installierbare Vorschau verwendet ebenfalls den Debug-Schlüssel.
+Erstelle das Bundle mit dem JDK, Flutter und [bundletool](https://github.com/google/bundletool/releases) über `python3 tool/play_bundle.py --last-code 10 --bundletool /pfad/bundletool-all.jar`. Ersetze 10 durch den höchsten bisher in allen Play-Tracks verwendeten Versionscode (bei der ersten Veröffentlichung 0). Das Skript wählt mindestens den nächsten Code und prüft Signatur, Paket-ID, Version und Lizenztexte. Gib bei bestehenden Apps zusätzlich `--upload-sha256 FINGERABDRUCK` mit dem SHA-256-Wert des Upload-Zertifikats aus der Play Console an. Bei einer Abweichung bricht die Prüfung ab. Verwende nur ein Bundle, dessen Prüfung erfolgreich abgeschlossen wurde. Die AAB-Datei entsteht unter `build/app/outputs/bundle/release/app-release.aab`.
+
+Bei Updates bleiben die Paket-ID und der Play-App-Signaturschlüssel gleich. Die Versionsnummer für die Anzeige pflegst du in `pubspec.yaml`. Die frühere Preview und `de.rctmonitor.rct_monitor` besitzen eigene Datenverzeichnisse. Exportiere dort vor dem Wechsel eine Sicherung und prüfe nach dem Import die Profile und den Verlauf. Bestätige das Heim-WLAN erneut.
 
 ## Android-Integrationstest
 
