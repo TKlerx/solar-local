@@ -409,6 +409,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Über Huawei EMMA').last);
     await tester.pumpAndSettle();
+    expect(find.text('Nicht verbunden'), findsNothing);
+    expect(find.textContaining('Port 502'), findsOneWidget);
     final fields = find.byType(EditableText);
     expect(fields, findsNWidgets(2));
     await tester.ensureVisible(fields.first);
@@ -596,6 +598,31 @@ void main() {
   );
 
   // The guide must be reachable from the real setup and return to it.
+  testWidgets('adding Huawei after RCT starts with a Modbus port', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(RctMonitorApp(read: (_) async => energy));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final item = find.text(label).last;
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('IP-Adresse eingeben');
+    await tester.enterText(find.byType(EditableText), '192.168.10.8');
+    await tap('Verbinden und speichern');
+    await tap('Wechselrichter hinzufügen');
+    await tap('RCT Power');
+    await tap('Huawei SUN2000');
+    final fields = find.byType(EditableText);
+    expect(tester.widget<EditableText>(fields.at(1)).controller.text, '502');
+    expect(tester.widget<EditableText>(fields.first).controller.text, isEmpty);
+  });
+
   testWidgets('Huawei guide navigates all steps and returns to setup', (
     tester,
   ) async {
@@ -611,11 +638,12 @@ void main() {
     await tester.ensureVisible(guide);
     await tester.tap(guide);
     await tester.pumpAndSettle();
+    expect(find.textContaining('Geräteinbetriebnahme'), findsOneWidget);
     expect(find.text('Schritt 1 / 4'), findsOneWidget);
 
     await tester.tap(find.text('Weiter'));
     await tester.pumpAndSettle();
-    expect(find.text('Adresse des Modbus-Endpunkts finden'), findsOneWidget);
+    expect(find.text('Port und Freigabe prüfen'), findsOneWidget);
     await tester.tap(find.text('Zurück'));
     await tester.pumpAndSettle();
     expect(find.text('Schritt 1 / 4'), findsOneWidget);

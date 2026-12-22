@@ -58,3 +58,11 @@ Eigenständige Dart-Implementierung, kein Quelltext aus den Referenzprojekten ü
 Die Tests verwenden ausschließlich synthetische TCP-Antworten. Sie belegen Parsing, Skalierung, Vorzeichen, Fehlerverhalten und Profilspeicherung. **Anlagenwerte, beide SUN2000 und SCharger wurden über EMMA-A02 (SmartHEMS V100R025C00SPC142) auf echter Hardware ausgelesen.** Für die direkt angebundene Wallbox steht der Hardwareabruf noch aus. Eine gefundene Routerbezeichnung allein belegt weder Erreichbarkeit noch Firmware- oder Protokollkompatibilität. Insbesondere die tatsächliche Verfügbarkeit der direkten Northbound-Schnittstelle des SCharger ist offen; keine pauschale Zusage für SCharger-Firmware. Es werden keine Firmware-, Betriebs- oder Netzwerkeinstellungen verändert und keine Ladevorgänge gesteuert.
 
 Erster Hardware-Abnahmetest: explizit gewähltes eigenes Gerät, Modell und Firmware lokal notieren, genau einen Abruf starten und PV/AC, Netzrichtung, Batterierichtung, SOC sowie Wallboxleistung mit Herstelleranzeige vergleichen. Gerätenamen, Adressen, Seriennummern und Messdaten nicht ins Repository übernehmen.
+
+## Lokalen Zugang vor der Einrichtung prüfen
+
+Eine in FusionSolar sichtbare Anlage ist nicht automatisch lokal erreichbar. Bei EMMA mit Installateurzugang in der Geräteinbetriebnahme unter **Einstellungen → Kommunikationseinstellungen → Modbus TCP** nachsehen. Beim WLAN/FE Smart Dongle kann die Option auch im Web unter **Überwachung → Überwachung → Dongle → Konfiguration** stehen. Die Menüs hängen von Firmware, Zugriffsrechten und Sprache ab.
+
+Den lokalen Modbus-TCP-Port in die App übernehmen (EMMA üblicherweise 502). Der Serverport eines externen Managementsystems ist dafür ungeeignet. Bei eingeschränktem Zugriff die lokale Adresse des lesenden Geräts prüfen. Die Zieladresse in Solaranlage ist dagegen die IP der EMMA, des Dongles oder des Wechselrichters. Nur im vertrauenswürdigen Heimnetz verwenden, ohne Portweiterleitung. Bei fehlender Freigabe den Installationsbetrieb fragen. Die App ändert weder FusionSolar noch Geräteeinstellungen.
+
+Quellen sind der [Huawei EMMA Quick Guide, Abschnitt 9](https://ske-solar.com/fileadmin/user_upload/QuickGuide_EMMA_V02_2025-01-15_EN.pdf#page=49) und das [FusionSolar SmartPVMS Benutzerhandbuch, Abschnitt 9.6](https://info.support.huawei.com/Energy/info/en_US/solar/docView/EDOC1100612094).

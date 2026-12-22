@@ -172,6 +172,7 @@ class _MonitorPage extends StatefulWidget {
 enum _SetupAction { add, edit }
 
 class _MonitorPageState extends State<_MonitorPage> {
+  final _setupFeedback = GlobalKey();
   final _form = GlobalKey<FormState>();
   final _wallboxDetails = GlobalKey();
   final _secondsUntilRefresh = ValueNotifier<int?>(null);
@@ -319,6 +320,12 @@ class _MonitorPageState extends State<_MonitorPage> {
         ) &&
         mounted) {
       _goHome();
+    } else if (mounted && _monitor.error != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_setupFeedback.currentContext case final feedback?) {
+          unawaited(Scrollable.ensureVisible(feedback, alignment: 0.6));
+        }
+      });
     }
   }
 
@@ -333,7 +340,9 @@ class _MonitorPageState extends State<_MonitorPage> {
     _address.text = _monitor.address!;
     _manufacturer = _monitor.connection.manufacturer;
     _huaweiMode = _monitor.connection.huaweiMode;
-    _port.text = '${_monitor.connection.port}';
+    _port.text = _monitor.connection.isHuawei
+        ? '${_monitor.connection.port}'
+        : '502';
     _unit.text =
         _monitor.connection.isHuawei && _huaweiMode != HuaweiConnectionMode.emma
         ? '${_monitor.connection.unitId}'
@@ -446,7 +455,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                           }, style: text.headlineSmall),
                           const SizedBox(height: 12),
                           AppText(
-                            'Verbinden Sie das Handy mit Ihrem Heim-WLAN.',
+                            'Die Suche findet RCT Power und Huawei im Heimnetz. Für Huawei zuerst Modbus TCP in FusionSolar prüfen.',
                             style: text.bodyLarge,
                           ),
                           const SizedBox(height: 24),
@@ -495,7 +504,14 @@ class _MonitorPageState extends State<_MonitorPage> {
                             onChanged: busy
                                 ? null
                                 : (value) => setState(() {
-                                    _manufacturer = value!;
+                                    if (value == null ||
+                                        value == _manufacturer) {
+                                      return;
+                                    }
+                                    if (_setupAction == _SetupAction.add) {
+                                      _address.clear();
+                                    }
+                                    _manufacturer = value;
                                     if (value == InverterManufacturer.huawei) {
                                       _manual = true;
                                     }
@@ -527,7 +543,8 @@ class _MonitorPageState extends State<_MonitorPage> {
                                   ? null
                                   : (value) => setState(() {
                                       _huaweiMode = value!;
-                                      if (value == HuaweiConnectionMode.emma) {
+                                      if (value == HuaweiConnectionMode.emma &&
+                                          _port.text == '6607') {
                                         _port.text = '502';
                                       }
                                     }),
@@ -535,8 +552,8 @@ class _MonitorPageState extends State<_MonitorPage> {
                             const SizedBox(height: 12),
                             AppText(
                               _huaweiMode == HuaweiConnectionMode.emma
-                                  ? 'Geben Sie die lokale IP des EMMA ein. Die App liest die gesamte Anlage über Modbus TCP.'
-                                  : 'Huawei benötigt eine freigegebene lokale Modbus-TCP-Verbindung. Port meist 502, bei direkter Verbindung auch 6607. Geräteadresse passend zur Anlage wählen.',
+                                  ? 'EMMA liefert die gesamte Anlage inklusive erkannter Wallbox. Prüfen Sie in FusionSolar Modbus TCP und Port 502 oder den dort eingestellten Port.'
+                                  : 'Mit EMMA wählen Sie „Über Huawei EMMA“. Sonst prüfen Sie in FusionSolar den Modbus-TCP-Port (meist 502, direkt teils 6607).',
                             ),
                             TextButton.icon(
                               onPressed: busy
@@ -552,27 +569,16 @@ class _MonitorPageState extends State<_MonitorPage> {
                                 'Huawei Schritt für Schritt',
                               ),
                             ),
-                            const SizedBox(height: 16),
                           ],
-                          if (_monitor.address == null)
+                          if (_manufacturer == InverterManufacturer.rct)
                             TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (context) => const DemoPage(),
-                                      ),
-                                    ),
-                              child: const AppText('Demo ansehen'),
+                              onPressed: _monitor.busy ? null : _toggleManual,
+                              child: AppText(
+                                _manual
+                                    ? 'Manuelle Eingabe ausblenden'
+                                    : 'IP-Adresse eingeben',
+                              ),
                             ),
-                          TextButton(
-                            onPressed: _monitor.busy ? null : _toggleManual,
-                            child: AppText(
-                              _manual
-                                  ? 'Manuelle Eingabe ausblenden'
-                                  : 'IP-Adresse eingeben',
-                            ),
-                          ),
                           if (_manual)
                             Form(
                               key: _form,
@@ -580,23 +586,32 @@ class _MonitorPageState extends State<_MonitorPage> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   AppText(
-                                    _manufacturer ==
-                                                InverterManufacturer.huawei &&
-                                            _huaweiMode ==
-                                                HuaweiConnectionMode.emma
+                                    _manufacturer == InverterManufacturer.rct
+                                        ? 'RCT Power nutzt Port 8899. Die lokale IP steht im Router. Eine Freigabe in FusionSolar ist nicht nötig.'
+                                        : _huaweiMode ==
+                                              HuaweiConnectionMode.emma
                                         ? 'Die IP-Adresse des EMMA steht in der Geräteliste Ihres Routers.'
-                                        : 'Die IP-Adresse des Wechselrichters finden Sie in der Geräteliste Ihres Routers.',
+                                        : 'Verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des Wechselrichters.',
                                   ),
                                   Semantics(
                                     label: context.tr(
-                                      'IP-Adresse des Wechselrichters',
+                                      _manufacturer ==
+                                                  InverterManufacturer.huawei &&
+                                              _huaweiMode ==
+                                                  HuaweiConnectionMode.emma
+                                          ? 'IP-Adresse von EMMA'
+                                          : 'IP-Adresse des Wechselrichters',
                                     ),
                                     child: TextFormField(
                                       controller: _address,
                                       enabled: !_monitor.busy,
                                       autocorrect: false,
                                       keyboardType: TextInputType.url,
-                                      textInputAction: TextInputAction.done,
+                                      textInputAction:
+                                          _manufacturer ==
+                                              InverterManufacturer.huawei
+                                          ? TextInputAction.next
+                                          : TextInputAction.done,
                                       decoration: InputDecoration(
                                         labelText: context.tr('IP-Adresse'),
                                         errorMaxLines: 4,
@@ -611,7 +626,11 @@ class _MonitorPageState extends State<_MonitorPage> {
                                           : context.tr(
                                               'Bitte eine IP-Adresse im Heimnetz eingeben.',
                                             ),
-                                      onFieldSubmitted: (_) => _connect(),
+                                      onFieldSubmitted:
+                                          _manufacturer ==
+                                              InverterManufacturer.huawei
+                                          ? null
+                                          : (_) => _connect(),
                                     ),
                                   ),
                                   if (_manufacturer ==
@@ -669,11 +688,23 @@ class _MonitorPageState extends State<_MonitorPage> {
                             ),
                           if (!_monitor.searching && (busy || error != null))
                             Semantics(
+                              key: _setupFeedback,
                               liveRegion: true,
                               child: AppText(
                                 busy ? 'Verbindung wird geprüft …' : error!,
                                 style: text.bodyLarge,
                               ),
+                            ),
+                          if (_monitor.address == null && !_manual)
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (context) => const DemoPage(),
+                                      ),
+                                    ),
+                              child: const AppText('Demo ansehen'),
                             ),
                           if (_monitor.address != null)
                             TextButton(
@@ -754,7 +785,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                           const SizedBox(height: 24),
                         ],
                         const SizedBox(height: 20),
-                        if (setup)
+                        if (setup && _wallbox.connection != null)
                           WallboxCard(
                             monitor: _wallbox,
                             onConfigure: _openWallbox,
