@@ -6,6 +6,8 @@ plugins {
 
 // Opt-in side-by-side installation when an existing APK uses another key.
 val previewInstall = providers.gradleProperty("rctPreviewInstall").orNull == "true"
+val devBuild = providers.gradleProperty("rctDevBuild").orNull?.toInt()
+require(devBuild == null || (!previewInstall && devBuild > 0))
 
 android {
     namespace = "de.klerx.solarlocal"
@@ -18,8 +20,17 @@ android {
     }
 
     defaultConfig {
-        applicationId = if (previewInstall) "de.klerx.solarlocal.preview" else "de.klerx.solarlocal"
-        manifestPlaceholders["applicationLabel"] = if (previewInstall) "Solaranlage Preview" else "Solaranlage"
+        applicationId = when {
+            devBuild != null -> "de.klerx.solarlocal.dev"
+            previewInstall -> "de.klerx.solarlocal.preview"
+            else -> "de.klerx.solarlocal"
+        }
+        manifestPlaceholders["applicationLabel"] = when {
+            devBuild != null -> "Solaranlage Dev"
+            previewInstall -> "Solaranlage Preview"
+            else -> "Solaranlage"
+        }
+        manifestPlaceholders["applicationIcon"] = if (devBuild != null) "@drawable/solar_dev" else "@drawable/solar_launcher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -30,8 +41,12 @@ android {
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName + if (previewInstall) "-preview" else ""
+        versionCode = devBuild ?: flutter.versionCode
+        versionName = flutter.versionName + when {
+            devBuild != null -> "-dev.$devBuild"
+            previewInstall -> "-preview"
+            else -> ""
+        }
     }
 
     buildTypes {

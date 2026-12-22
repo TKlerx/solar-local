@@ -3,7 +3,7 @@ name: Android validation
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
     inputs:
       sign_apk:
@@ -75,6 +75,86 @@ jobs:
           name: rct-monitor-android
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Build and verify side-by-side Dev APK
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        env:
+          ORG_GRADLE_PROJECT_rctDevBuild: ${{ github.run_number }}
+        run: |
+          flutter build apk --release
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          python3 tool/check_dev_apk.py "$apk" "$GITHUB_RUN_NUMBER"
+          python3 tool/check_android_notices.py "$apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        with:
+          name: dev-validation
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  publish-dev:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.repository == 'TKlerx/solar-local'
+    needs: validate-android
+    environment: android-dev
+    permissions:
+      contents: write
+    concurrency: solar-local-dev-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tool/sign_android.py
+            tool/check_dev_apk.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: dev-validation
+          path: validation
+      - name: Verify Dev identity
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          python3 tool/check_dev_apk.py validation/app-release.apk "$GITHUB_RUN_NUMBER"
+      - name: Sign with the Dev key only
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.DEV_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.DEV_KEYSTORE_PASSWORD }}
+        run: python3 tool/sign_android.py validation/app-release.apk solar-local-dev.apk --dev
+      - name: Update rolling pre-release and verify public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=dev-latest
+          apk=solar-local-dev.apk
+          sha256sum "$apk" > "$apk.sha256"
+          title="Solaranlage Dev #$GITHUB_RUN_NUMBER"
+          notes="Entwicklungsversion, separat installierbar. Commit: $GITHUB_SHA"
+          if gh release view "$tag" --json isPrerelease,isDraft,name > release.json; then
+            jq -e '.isPrerelease and (.isDraft | not) and (.name | test("^Solaranlage Dev #[0-9]+$"))' release.json
+            previous=$(jq -r '.name | split("#") | last' release.json)
+            if (( previous > GITHUB_RUN_NUMBER )); then
+              echo 'A newer build is already published.'
+              exit 0
+            fi
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=false
+            gh release upload "$tag" "$apk" "$apk.sha256" --clobber
+            gh release edit "$tag" --title "$title" --notes "$notes" --prerelease --latest=false
+          else
+            gh release create "$tag" "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
+              --title "$title" --notes "$notes" --prerelease --latest=false
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          mkdir verify
+          for file in "$apk" "$apk.sha256"; do
+            curl -fsSL --retry 5 --retry-all-errors -o "verify/$file" \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$file"
+            cmp "$file" "verify/$file"
+          done
+          (cd verify && sha256sum -c "$apk.sha256")
 
   sign-android:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.sign_apk

@@ -1,15 +1,16 @@
 """Replace the validation signature and expose only a verified APK."""
 
 import base64
+import argparse
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 
 RELEASE_CERT = 'e538a19e7776ff520b6aeb4df47acce582f86ab07e78a1ce096641c8202367fa'
+DEV_CERT = 'f9ed5114e20ca7267d7b4944726eac09b64762eb29e20a55f210c931e42f6f2d'
 
 
 def sign(source, output, expected=RELEASE_CERT):
@@ -43,4 +44,9 @@ def sign(source, output, expected=RELEASE_CERT):
 
 
 if __name__ == '__main__':
-    sign(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument('source', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--dev', action='store_true')
+    args = parser.parse_args()
+    sign(args.source, args.output, DEV_CERT if args.dev else RELEASE_CERT)
