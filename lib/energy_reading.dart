@@ -34,6 +34,17 @@ class EnergyReading {
   final int? batteryCount;
   final Map<String, num> details;
 
+  bool get atDischargeLimit {
+    final limit = details['batteryCutoffPercent'];
+    final charge = batteryCharge;
+    return batteryWatts == 0 &&
+        charge != null &&
+        limit != null &&
+        limit > 0 &&
+        limit <= 20 &&
+        charge <= limit / 100;
+  }
+
   Map<String, Object?> toJson() => {
     'serial': serial,
     'deviceName': deviceName,

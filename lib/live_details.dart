@@ -49,6 +49,7 @@ class LiveDetails extends StatelessWidget {
       }
     }
 
+    add('Entladegrenze', 'batteryCutoffPercent', '%');
     add('PV-Erzeugung heute', 'solarTodayWh', 'kWh', divisor: 1000);
     add('Stromverbrauch heute', 'homeTodayWh', 'kWh', divisor: 1000);
     add('Netzbezug heute', 'gridImportTodayWh', 'kWh', divisor: 1000);

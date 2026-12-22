@@ -89,7 +89,13 @@ Future<EmmaReading?> readEmma(
     final chargerCount = _u16(await _optional(reader, 30804, 1, 0));
     if (identified || (chargerCount ?? 0) > 0) {
       final devices = await _devices(reader);
-      if (identified) await _readInverters(reader, devices, details);
+      if (identified) {
+        await _readInverters(reader, devices, details);
+        if (soc != null && soc <= 2000 && _i32(power, 12) == 0) {
+          final cutoff = await _idleCutoff(reader, devices, soc);
+          if (cutoff != null) details['batteryCutoffPercent'] = cutoff / 10;
+        }
+      }
       await _readWallbox(reader, devices, details);
     }
   } on Exception {
@@ -130,6 +136,27 @@ Future<ByteData?> _optional(
   } on FormatException {
     return null;
   }
+}
+
+// Only attribute a discharge limit to the site when a single operating
+// storage system reports the same SOC as EMMA. Never assume a fixed reserve.
+Future<int?> _idleCutoff(
+  ModbusTcpReader reader,
+  List<_Device> devices,
+  int siteSoc,
+) async {
+  int? cutoff;
+  for (final device in devices.where((d) => d.model.startsWith('SUN2000'))) {
+    final unit = device.unit;
+    final status = _u16(await _optional(reader, 37762, 1, unit));
+    if (status == 0) continue;
+    if (status != 2 || cutoff != null) return null;
+    final soc = _u16(await _optional(reader, 37760, 1, unit));
+    if (soc == null || soc * 10 != siteSoc) return null;
+    cutoff = _u16(await _optional(reader, 47082, 1, unit));
+    if (cutoff == null || cutoff > 200) return null;
+  }
+  return cutoff;
 }
 
 Future<void> _readInverters(

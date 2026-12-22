@@ -164,14 +164,14 @@ class DashboardSummary extends StatelessWidget {
         EnergyAccent.solar,
       ),
       (
-        'Batterie',
+        reading?.atDischargeLimit == true ? 'Batterie · Reserve' : 'Batterie',
         value(reading?.batteryCharge, '%', decimals: 0, scale: 100),
         Icons.battery_std_outlined,
         EnergySeries.charge,
         EnergyAccent.battery,
       ),
       (
-        siteAc == null ? 'AC-Ertrag heute' : 'AC-Ertrag der Anlage heute',
+        siteAc == null ? 'AC-Ertrag heute' : 'AC-Ausgang heute',
         value(
           siteAc ?? data?['inverterTodayWh'],
           'kWh',
@@ -267,6 +267,13 @@ class DashboardSummary extends StatelessWidget {
             );
           },
         ),
+        if (siteAc != null && showSiteTotals) ...[
+          const SizedBox(height: 8),
+          AppText(
+            'Der AC-Ausgang kann auch Batteriestrom enthalten. Der Verbrauch kommt direkt vom EMMA-Tageszähler.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
       ],
     );
   }

@@ -286,6 +286,12 @@ const _english = {
   'Nettoüberschuss': 'Net surplus',
   'Nettoverbrauch': 'Net consumption',
   'Kein Speicher': 'No battery',
+  'Reserve': 'Reserve',
+  'Batterie · Reserve': 'Battery · Reserve',
+  'Entladegrenze': 'Discharge limit',
+  'AC-Ausgang heute': 'AC output today',
+  'Der AC-Ausgang kann auch Batteriestrom enthalten. Der Verbrauch kommt direkt vom EMMA-Tageszähler.':
+      'AC output can include battery power. Consumption comes directly from EMMA’s daily counter.',
   'Ruht': 'Idle',
   'Voll': 'Full',
   'Nicht verfügbar': 'Unavailable',
