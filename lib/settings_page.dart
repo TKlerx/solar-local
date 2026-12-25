@@ -481,35 +481,32 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                   if (widget.wallbox case final wallbox?)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.ev_station_outlined),
-                      title: const AppText('Wallbox'),
-                      subtitle: Text(
-                        wallbox.connection?.address ??
-                            context.tr(
-                              widget
-                                          .monitor
-                                          ?.reading
-                                          ?.energy
-                                          .details['wallboxPresent'] ==
-                                      1
-                                  ? 'Über Huawei EMMA verbunden'
-                                  : 'Nicht verbunden',
-                            ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => WallboxPage(
-                            monitor: wallbox,
-                            viaEmma:
+                    ListenableBuilder(
+                      listenable: Listenable.merge([wallbox, widget.monitor]),
+                      builder: (context, _) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.ev_station_outlined),
+                        title: const AppText('Wallbox'),
+                        subtitle: Text(
+                          wallbox.connection?.model.label ??
+                              context.tr(
                                 widget
-                                    .monitor
-                                    ?.reading
-                                    ?.energy
-                                    .details['wallboxPresent'] ==
-                                1,
+                                            .monitor
+                                            ?.reading
+                                            ?.energy
+                                            .details['wallboxPresent'] ==
+                                        1
+                                    ? 'Über Huawei EMMA verbunden'
+                                    : 'Nicht verbunden',
+                              ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WallboxPage(
+                              monitor: wallbox,
+                              site: widget.monitor,
+                            ),
                           ),
                         ),
                       ),

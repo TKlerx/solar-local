@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'inverter_discovery.dart';
 import 'wallbox_client.dart';
+import 'wallbox_adapters.dart';
 
 typedef WallboxReader =
     Future<WallboxReading> Function(String address, {int port, int unitId});
@@ -12,9 +13,11 @@ typedef WallboxReader =
 class WallboxConnection {
   const WallboxConnection({
     required this.address,
+    this.model = WallboxModel.huawei,
     this.port = 502,
     this.unitId = 0,
   });
+  final WallboxModel model;
   final String address;
   final int port;
   final int unitId;
@@ -22,9 +25,11 @@ class WallboxConnection {
       isLocalAddress(address) &&
       port > 0 &&
       port <= 65535 &&
+      (model == WallboxModel.huawei || unitId == model.unit) &&
       unitId >= 0 &&
       (unitId <= 247 || unitId == 255);
   Map<String, Object> toJson() => {
+    'model': model.name,
     'address': address,
     'port': port,
     'unitId': unitId,
@@ -36,7 +41,12 @@ class WallboxConnection {
     if (address is! String || port is! int || unit is! int) {
       throw const FormatException('Invalid wallbox connection');
     }
+    final model = data.containsKey('model')
+        ? WallboxModel.values.where((m) => m.name == data['model']).firstOrNull
+        : WallboxModel.huawei;
+    if (model == null) throw const FormatException('Unknown wallbox model');
     final config = WallboxConnection(
+      model: model,
       address: address,
       port: port,
       unitId: unit,
@@ -56,6 +66,7 @@ class WallboxMonitor extends ChangeNotifier {
   WallboxReading? reading;
   DateTime? lastSuccess;
   String? error;
+  String? setupError;
   bool busy = false;
   bool _disposed = false;
 
@@ -84,14 +95,19 @@ class WallboxMonitor extends ChangeNotifier {
 
   Future<bool> _update(WallboxConnection config, {bool save = false}) async {
     if (busy || _disposed || !config.isValid) return false;
+    if (save) setupError = null;
     busy = true;
     _notify();
     try {
-      final result = await _read(
-        config.address,
-        port: config.port,
-        unitId: config.unitId,
-      );
+      final result = await switch (config.model) {
+        WallboxModel.huawei => _read(
+          config.address,
+          port: config.port,
+          unitId: config.unitId,
+        ),
+        WallboxModel.keba => readKeba(config.address, port: config.port),
+        WallboxModel.goe => readGoe(config.address, port: config.port),
+      };
       if (_disposed) return false;
       if (save) {
         final prefs = await SharedPreferences.getInstance();
@@ -106,8 +122,14 @@ class WallboxMonitor extends ChangeNotifier {
       error = null;
       return true;
     } on Exception {
-      error =
-          'Wallbox nicht lesbar. Prüfen Sie Heim-WLAN, IP-Adresse und die direkte Modbus-TCP-Freigabe an der Wallbox.';
+      final message = config.model == WallboxModel.goe
+          ? 'Keine gültige Antwort. Prüfe Heim-WLAN, IP-Adresse und HTTP API v2 in der go-e App.'
+          : 'Wallbox nicht lesbar. Prüfen Sie Heim-WLAN, IP-Adresse und die direkte Modbus-TCP-Freigabe an der Wallbox.';
+      if (save) {
+        setupError = message;
+      } else {
+        error = message;
+      }
       return false;
     } finally {
       busy = false;

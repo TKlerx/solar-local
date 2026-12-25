@@ -8,6 +8,10 @@ List<int> _values(List<int> values) => [
 
 Future<ModbusServer> startTestEmmaGateway({
   InternetAddress? bindAddress,
+  int? idleSoc,
+  int? cutoff,
+  int? inverterSoc,
+  int otherStatus = 0,
 }) async {
   // Synthetic inventory with a paginated EMMA reply, two inverters,
   // and a charger whose connector address differs from its enclosure.
@@ -23,19 +27,28 @@ Future<ModbusServer> startTestEmmaGateway({
       30000: textRegisters('SmartHEMS', 15),
       30015: textRegisters('SITE-TEST', 10),
       30035: textRegisters('TEST-FIRMWARE', 15),
-      30354: _values([1200, 3400, 2000, -200]),
+      30354: _values([1200, 3400, 2000, idleSoc == null ? -200 : 0]),
       30364: u32(1400),
-      30368: u16(7000),
+      30368: u16(idleSoc ?? 7000),
+      30342: u32(140),
       30324: u32(340),
       30326: _values([0, 20]),
       30346: u32(240),
       31639: _values([23000, 23100, 23200, 0, 0, 0, 10, 20, 30, 2000]),
       30804: u16(1),
     },
-    2: {32080: u32(600), 32064: u32(500), 32114: u32(30)},
+    2: {
+      37762: u16(otherStatus),
+      32080: u32(600),
+      32064: u32(500),
+      32114: u32(30),
+    },
     3: {
       30000: textRegisters('SUN2000-TEST', 15),
       30015: textRegisters('INVERTER-TEST', 10),
+      37762: u16(2),
+      if (inverterSoc != null) 37760: u16(inverterSoc),
+      if (cutoff != null) 47082: u16(cutoff),
       32080: u32(800),
       32064: u32(700),
       32114: u32(40),

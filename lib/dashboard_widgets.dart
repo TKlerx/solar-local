@@ -164,14 +164,14 @@ class DashboardSummary extends StatelessWidget {
         EnergyAccent.solar,
       ),
       (
-        'Batterie',
+        reading?.atDischargeLimit == true ? 'Batterie · Reserve' : 'Batterie',
         value(reading?.batteryCharge, '%', decimals: 0, scale: 100),
         Icons.battery_std_outlined,
         EnergySeries.charge,
         EnergyAccent.battery,
       ),
       (
-        siteAc == null ? 'AC-Ertrag heute' : 'AC-Ertrag der Anlage heute',
+        siteAc == null ? 'AC-Ertrag heute' : 'AC-Ausgang heute',
         value(
           siteAc ?? data?['inverterTodayWh'],
           'kWh',
@@ -267,6 +267,13 @@ class DashboardSummary extends StatelessWidget {
             );
           },
         ),
+        if (siteAc != null && showSiteTotals) ...[
+          const SizedBox(height: 8),
+          AppText(
+            'Der AC-Ausgang kann auch Batteriestrom enthalten. Der Verbrauch kommt direkt vom EMMA-Tageszähler.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
       ],
     );
   }
@@ -330,13 +337,13 @@ class WallboxCard extends StatelessWidget {
   const WallboxCard({
     super.key,
     required this.monitor,
-    required this.onConfigure,
+    this.onConfigure,
     this.siteSample,
     this.siteLive = false,
     this.refreshSite,
   });
   final WallboxMonitor monitor;
-  final VoidCallback onConfigure;
+  final VoidCallback? onConfigure;
   final EnergySample? siteSample;
   final bool siteLive;
   final Future<void> Function()? refreshSite;
@@ -350,7 +357,9 @@ class WallboxCard extends StatelessWidget {
       final viaEmma = !direct && details['wallboxPresent'] == 1;
       final watts = viaEmma ? details['wallboxWatts'] : monitor.reading?.watts;
       final configured = direct || viaEmma;
-      final stale = viaEmma ? !siteLive : monitor.error != null;
+      final stale = viaEmma
+          ? !siteLive
+          : monitor.error != null || monitor.reading == null;
       final lastSuccess = viaEmma ? siteSample?.time : monitor.lastSuccess;
       final status = viaEmma ? _chargerStatus(details['wallboxStatus']) : null;
       final total = viaEmma ? details['wallboxTotalWh'] : null;
@@ -401,18 +410,21 @@ class WallboxCard extends StatelessWidget {
                           viaEmma
                               ? 'Huawei SCharger über EMMA'
                               : configured
-                              ? 'Huawei SCharger'
+                              ? monitor.connection!.model.label
                               : 'Nicht verbunden',
                           style: theme.textTheme.bodyMedium,
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: monitor.busy ? null : onConfigure,
-                    tooltip: context.tr('Wallbox verbinden'),
-                    icon: const Icon(Icons.settings_outlined),
-                  ),
+                  if (onConfigure != null)
+                    IconButton(
+                      onPressed: monitor.busy ? null : onConfigure,
+                      tooltip: context.tr(
+                        configured ? 'Wallbox' : 'Wallbox verbinden',
+                      ),
+                      icon: const Icon(Icons.settings_outlined),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -422,6 +434,7 @@ class WallboxCard extends StatelessWidget {
                       ? '—'
                       : '${context.number(watts / 1000, decimals: 1)} kW',
                   style: theme.textTheme.headlineMedium?.copyWith(
+                    color: EnergyAccent.wallbox.of(context),
                     fontWeight: FontWeight.w600,
                   ),
                 ),

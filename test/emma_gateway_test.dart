@@ -6,6 +6,39 @@ import 'package:rct_monitor/energy_reading.dart';
 import 'support/emma_gateway.dart';
 
 void main() {
+  test(
+    'idle EMMA reserve requires a matching SOC and a confirmed cutoff',
+    () async {
+      for (final (soc, cutoff, other, reserve) in [
+        (80, 80, 0, true),
+        (80, 70, 0, false),
+        (80, null, 0, false),
+        (80, 65535, 0, false),
+        (70, 80, 0, false),
+        (80, 80, 2, false),
+      ]) {
+        final server = await startTestEmmaGateway(
+          idleSoc: 800,
+          inverterSoc: soc,
+          cutoff: cutoff,
+          otherStatus: other,
+        );
+        addTearDown(server.close);
+        final reading = await readHuaweiEnergyFlow(
+          '127.0.0.1',
+          port: server.port,
+          mode: HuaweiConnectionMode.emma,
+        );
+        expect(reading.batteryCharge, .08);
+        expect(reading.atDischargeLimit, reserve);
+        expect(reading.details['siteInverterTodayWh'], 1400);
+        expect(reading.details['solarTodayWh'], 2400);
+        expect(reading.details['homeTodayWh'], 3400);
+        expect(reading.details['wallboxPresent'], 1);
+      }
+    },
+  );
+
   test('discovery identifies EMMA and a directly addressed SUN2000', () async {
     final server = await startTestEmmaGateway();
     addTearDown(server.close);

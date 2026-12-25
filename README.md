@@ -70,9 +70,14 @@ Bei **Anlage einrichten** den Hersteller **Huawei SUN2000** wählen. Der lokale 
 - **Direkt am Wechselrichter** verwendet die IP des Wechselrichters oder Dongles sowie Port und Geräteadresse. Netz und Haus können angezeigt werden, wenn der abgefragte Wechselrichter Zugriff auf einen aktiven Zähler meldet. Bei mehreren Geräten lässt sich je Wechselrichter ein Profil anlegen.
 - **Automatisch** behält die gewählte Geräteadresse und verwendet bei Erkennung einer EMMA deren Anlagenwerte. Bestehende Huawei-Profile bleiben nutzbar.
 
-Die Wallbox erscheint in der Übersicht beim Energiefluss. Ohne EMMA lässt sich nach einer kompatiblen **Huawei SCharger** mit aktivierter Northbound-Modbus-TCP-Schnittstelle suchen. Die Suche prüft plausible Messwerte, da diese Schnittstelle keine Modellkennung liefert. Eigene Ports und Geräteadressen lassen sich manuell eingeben. Bei angeschlossener EMMA zeigt die Phasenansicht Eingangs- und Ausgangsspannungen getrennt. Die animierte Anleitung ist in der Huawei-Einrichtung und in den Einstellungen verfügbar.
+Eine über EMMA erkannte Wallbox erscheint automatisch in der Übersicht. Über das Wallbox-Symbol öffnest du den Status mit Messzeit und verfügbaren Phasenwerten. Unter **Verbindung ändern** findest du die [Einrichtung je Modell](docs/wallboxes.md). Die animierte Huawei-Anleitung bleibt in den Einstellungen verfügbar.
 
-Die Anbindung über EMMA-A02 wurde mit zwei SUN2000 und einer Huawei SCharger an echter Hardware bestätigt. Für die direkte Wallbox-Anbindung liegen synthetische Modbus-Tests vor. Die [Protokolldokumentation](docs/huawei-protocol.md) nennt Quellen, Register und Kompatibilitätsgrenzen.
+| Anschluss | Einrichtung | Geprüft mit |
+| --- | --- | --- |
+| Huawei SCharger über EMMA | automatisch | EMMA-A02 mit zwei SUN2000 und SCharger an echter Hardware |
+| Huawei SCharger direkt | Suche oder IP, Northbound Modbus TCP | simulierten Registerwerten |
+| go-e Charger | IP, HTTP API v2 | simulierten HTTP-Antworten |
+| KEBA KeContact P30 c/x | IP, Modbus TCP | simulierten Registerwerten |
 
 ## Vorschau neben einer vorhandenen Installation
 
