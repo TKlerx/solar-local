@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -68,6 +69,7 @@ class WallboxMonitor extends ChangeNotifier {
   String? error;
   String? setupError;
   bool busy = false;
+  Completer<void>? _refreshDone;
   bool _disposed = false;
 
   Future<void> restore() async {
@@ -96,6 +98,7 @@ class WallboxMonitor extends ChangeNotifier {
   Future<bool> _update(WallboxConnection config, {bool save = false}) async {
     if (busy || _disposed || !config.isValid) return false;
     if (save) setupError = null;
+    if (!save) _refreshDone = Completer<void>();
     busy = true;
     _notify();
     try {
@@ -125,13 +128,15 @@ class WallboxMonitor extends ChangeNotifier {
       final message = config.model == WallboxModel.goe
           ? 'Keine gültige Antwort. Prüfe Heim-WLAN, IP-Adresse und HTTP API v2 in der go-e App.'
           : 'Wallbox nicht lesbar. Prüfen Sie Heim-WLAN, IP-Adresse und die direkte Modbus-TCP-Freigabe an der Wallbox.';
-      if (save) {
-        setupError = message;
-      } else {
+      if (save) setupError = message;
+      // The setup form rebuilds the profile even when no field changed.
+      if (!save || mapEquals(config.toJson(), connection?.toJson())) {
         error = message;
       }
       return false;
     } finally {
+      _refreshDone?.complete();
+      _refreshDone = null;
       busy = false;
       _notify();
     }
@@ -161,7 +166,11 @@ class WallboxMonitor extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    if (busy || _disposed) return;
+    // A periodic refresh can start while the confirmation dialog is open.
+    final refresh = _refreshDone;
+    if (refresh != null) await refresh.future;
+    if (_disposed) return;
+    if (busy) throw Exception('Wallbox busy');
     busy = true;
     _notify();
     try {
