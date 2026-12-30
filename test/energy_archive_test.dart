@@ -212,6 +212,38 @@ void main() {
   });
 
   test(
+    'a 15-minute worker skips a new foreground sample after setup',
+    () async {
+      const device = (address: '192.168.10.8', serial: 'TEST-1');
+      const home = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+      SharedPreferences.setMockInitialValues({
+        'inverter': [device.address, device.serial],
+      });
+      final foreground = Monitor(
+        (_) async => sample(0, solar: 42).energy,
+        archive: archive,
+      );
+      addTearDown(foreground.dispose);
+      await foreground.restoreSetup();
+      expect(
+        await foreground.setHomeWifi(device, {home}, enabled: true),
+        isTrue,
+      );
+      var reads = 0;
+      final worker = Monitor((_) async {
+        reads++;
+        return sample(0, solar: 99).energy;
+      }, archive: archive);
+      addTearDown(worker.dispose);
+      await worker.restoreSetup();
+      expect(await foreground.refresh(), isTrue);
+      await worker.refreshInBackground(() async => home);
+      expect(reads, 0);
+      expect((await archive.latest(device.serial))?.energy.solarWatts, 42);
+    },
+  );
+
+  test(
     'mesh approval survives restart and revocation reaches a running worker',
     () async {
       const device = (address: '192.168.10.8', serial: 'TEST-1');
@@ -259,14 +291,6 @@ void main() {
         () async => ++checks == 1 ? first : null,
       );
       expect(reads, 0);
-      final firstWorker = Monitor(
-        (_) async => sample(0).energy,
-        archive: archive,
-      );
-      addTearDown(firstWorker.dispose);
-      await firstWorker.restoreSetup();
-      await firstWorker.refreshInBackground(() async => first);
-      expect(await archive.count(), 1);
       await worker.refreshInBackground(() async {
         expect(
           await setup.setHomeWifi(device, {second}, enabled: true),
