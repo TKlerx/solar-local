@@ -351,6 +351,60 @@ void main() {
     volts: [230, 230, 230],
     amps: [16, 16, 16],
   );
+  test('only a failed retry of the active wallbox marks it stale', () async {
+    var offline = false;
+    final monitor = WallboxMonitor(
+      read: (_, {port = 502, unitId = 0}) async {
+        if (offline) throw TimeoutException('Synthetic timeout');
+        return measurement;
+      },
+    );
+    addTearDown(monitor.dispose);
+    const active = WallboxConnection(address: '192.168.10.4', unitId: 1);
+    expect(await monitor.connect(active), isTrue);
+    final time = monitor.lastSuccess;
+    offline = true;
+    const other = WallboxConnection(address: '192.168.10.4', unitId: 2);
+    expect(await monitor.connect(other), isFalse);
+    expect(monitor.error, isNull);
+    final retry = WallboxConnection.fromJson(active.toJson());
+    expect(await monitor.connect(retry), isFalse);
+    expect(monitor.setupError, isNotNull);
+    expect(monitor.error, isNotNull);
+    expect(monitor.lastSuccess, time);
+    expect(monitor.reading, same(measurement));
+    expect(monitor.connection, same(active));
+  });
+
+  test('confirmed wallbox removal survives an in-flight refresh', () async {
+    final pending = Completer<WallboxReading>();
+    var calls = 0;
+    final monitor = WallboxMonitor(
+      read: (_, {port = 502, unitId = 0}) async {
+        if (++calls == 1) return measurement;
+        return pending.future;
+      },
+    );
+    addTearDown(monitor.dispose);
+    const active = WallboxConnection(address: '192.168.10.4');
+    expect(await monitor.connect(active), isTrue);
+    final refresh = monitor.refresh();
+    expect(calls, 2);
+    expect(monitor.busy, isTrue);
+    final removal = monitor.disconnect();
+    pending.complete(measurement);
+    await Future.wait([refresh, removal]);
+    expect(monitor.connection, isNull);
+    expect(monitor.reading, isNull);
+    expect(monitor.lastSuccess, isNull);
+    expect(monitor.busy, isFalse);
+    final restored = WallboxMonitor();
+    addTearDown(restored.dispose);
+    await restored.restore();
+    expect(restored.connection, isNull);
+    expect(restored.error, isNull);
+  });
+
   test(
     'wallbox retries serialize, persist and retain stale readings on failure',
     () async {
