@@ -10,6 +10,7 @@ Future<ModbusServer> startTestEmmaGateway({
   InternetAddress? bindAddress,
   int? idleSoc,
   int? cutoff,
+  List<int>? Function()? cutoffReply,
   int? inverterSoc,
   int otherStatus = 0,
 }) async {
@@ -88,6 +89,9 @@ Future<ModbusServer> startTestEmmaGateway({
         throw StateError('Unexpected EMMA register request');
       }
       final address = (pdu[1] << 8) | pdu[2];
+      if (unit == 3 && address == 47082 && cutoffReply != null) {
+        return cutoffReply();
+      }
       final data = registers[unit]?[address];
       return data == null
           ? [0x83, address == 37100 ? 3 : 2]
