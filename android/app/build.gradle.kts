@@ -8,13 +8,17 @@ plugins {
 
 // Opt-in side-by-side installation when an existing APK uses another key.
 val previewInstall = providers.gradleProperty("rctPreviewInstall").orNull == "true"
+// Dart uppercases environment keys on Windows; use the same spelling on CI.
+val devBuild = providers.gradleProperty("RCT_DEV_BUILD").orNull?.toInt()
+require(devBuild == null || (!previewInstall && devBuild > 0))
 val uploadProperties = rootProject.file(
     providers.gradleProperty("solarUploadProperties").getOrElse("key.properties")
 )
 
-// Local APKs can use debug signing. A Play bundle must have an upload key.
+// Side-by-side APKs must never use the Play upload key.
+val playSigning = devBuild == null && !previewInstall && uploadProperties.isFile
 val requirePlaySigning = tasks.register("requirePlaySigning") {
-    val configured = !previewInstall && uploadProperties.isFile
+    val configured = playSigning
     doLast {
         check(configured) {
             "Release bundles require an upload key in android/key.properties and the regular app ID."
@@ -39,8 +43,17 @@ android {
     }
 
     defaultConfig {
-        applicationId = if (previewInstall) "de.klerx.solarlocal.preview" else "de.klerx.solarlocal"
-        manifestPlaceholders["applicationLabel"] = if (previewInstall) "Solaranlage Preview" else "Solaranlage"
+        applicationId = when {
+            devBuild != null -> "de.klerx.solarlocal.dev"
+            previewInstall -> "de.klerx.solarlocal.preview"
+            else -> "de.klerx.solarlocal"
+        }
+        manifestPlaceholders["applicationLabel"] = when {
+            devBuild != null -> "Solaranlage Dev"
+            previewInstall -> "Solaranlage Preview"
+            else -> "Solaranlage"
+        }
+        manifestPlaceholders["applicationIcon"] = if (devBuild != null) "@drawable/solar_dev" else "@drawable/solar_launcher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -50,11 +63,15 @@ android {
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName + if (previewInstall) "-preview" else ""
+        versionCode = devBuild ?: flutter.versionCode
+        versionName = flutter.versionName + when {
+            devBuild != null -> "-dev.$devBuild"
+            previewInstall -> "-preview"
+            else -> ""
+        }
     }
 
-    val uploadSigning = if (!previewInstall && uploadProperties.isFile) {
+    val uploadSigning = if (playSigning) {
         val properties = Properties().apply {
             uploadProperties.inputStream().use { load(it) }
         }

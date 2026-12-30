@@ -35,6 +35,35 @@ void main() {
     expect(restored.firmwareVersion, 'TEST-FW');
     expect(restored.details['inverterTodayWh'], 2345);
   });
+  test('reads import and charging alongside PV without netting them', () async {
+    final reading = await _energyFixture(initial: _importCharging);
+    expect(reading.solarWatts, 4820);
+    expect(reading.gridWatts, 1200);
+    expect(reading.batteryWatts, -2200);
+    expect(reading.batteryCharge, closeTo(.78, .0001));
+  });
+  test('retains export and discharge signs in watts', () async {
+    final reading = await _energyFixture(
+      initial: (grid: _export, battery: _discharge),
+    );
+    expect(reading.gridWatts, -1200);
+    expect(reading.batteryWatts, 2200);
+  });
+  test(
+    'a change after grid READ can pair import with later charging',
+    () async {
+      const before = (grid: _import, battery: _idle);
+      const after = (grid: _export, battery: _charge);
+      final a = await _energyFixture(initial: before);
+      final b = await _energyFixture(initial: after);
+      expect((a.gridWatts, a.batteryWatts), (1200, 0));
+      expect((b.gridWatts, b.batteryWatts), (-1200, -2200));
+      final reading = await _energyFixture(initial: before, afterGrid: after);
+      // Neither state contains this pair.
+      expect(reading.gridWatts, 1200);
+      expect(reading.batteryWatts, -2200);
+    },
+  );
   test(
     'keeps zero and later readings when an optional object times out',
     () async {
@@ -50,7 +79,38 @@ void main() {
   );
 }
 
-Future<EnergyReading> _energyFixture({required bool missingSolarB}) async {
+// Fixed big-endian Float32 payloads; only the transport checksum is computed.
+const _import = '44960000';
+const _export = 'c4960000';
+const _charge = 'c5098000';
+const _discharge = '45098000';
+const _idle = '00000000';
+typedef _Power = ({String grid, String battery});
+const _importCharging = (grid: _import, battery: _charge);
+
+List<int> _powerReply(String oid, String payload) {
+  final body = hex('0508$oid$payload');
+  var crc = 0xffff;
+  for (final byte in body) {
+    crc ^= byte << 8;
+    for (var bit = 0; bit < 8; bit++) {
+      crc = ((crc << 1) ^ (crc >= 0x8000 ? 0x1021 : 0)) & 0xffff;
+    }
+  }
+  return [
+    0x2b,
+    for (final byte in [...body, crc >> 8, crc & 0xff]) ...[
+      if (byte == 0x2b || byte == 0x2d) 0x2d,
+      byte,
+    ],
+  ];
+}
+
+Future<EnergyReading> _energyFixture({
+  bool missingSolarB = false,
+  _Power? initial,
+  _Power? afterGrid,
+}) async {
   const solarBResponse = '2b05080cb5d21b44e380001117';
   final exchanges = [
     ('2b01047924abd9b262', '2b050d7924abd95243542d2d64656d6f001e5e'),
@@ -103,13 +163,21 @@ Future<EnergyReading> _energyFixture({required bool missingSolarB}) async {
   final fixture = server.first.then((socket) async {
     final requests = StreamIterator(socket.expand((chunk) => chunk));
     try {
+      var power = initial;
       for (final (request, response) in exchanges) {
         for (final byte in hex(request)) {
           if (!await requests.moveNext() || requests.current != byte) {
             throw StateError('Expected READ frame $request');
           }
         }
-        socket.add(hex(response));
+        if (power != null && request == '2b010491617c58480f') {
+          socket.add(_powerReply('91617c58', power.grid));
+          power = afterGrid ?? power;
+        } else if (power != null && request == '2b0104400f015b58b4') {
+          socket.add(_powerReply('400f015b', power.battery));
+        } else {
+          socket.add(hex(response));
+        }
         await socket.flush();
       }
     } finally {

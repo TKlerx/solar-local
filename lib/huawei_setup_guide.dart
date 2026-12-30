@@ -7,28 +7,28 @@ const _steps = [
     icon: Icons.settings_ethernet,
     title: 'Modbus in FusionSolar aktivieren',
     detail:
-        'Aktivieren Sie mit Installateurzugang Modbus TCP am EMMA, Smart Dongle oder Wechselrichter. Falls eine Client-IP verlangt wird, geben Sie die lokale IP des Handys oder PCs mit Solaranlage ein. Die App benötigt lokales Modbus TCP ohne TLS.',
+        'Öffnen Sie in FusionSolar mit Installateurrechten die Geräteinbetriebnahme. Bei EMMA wählen Sie Einstellungen → Kommunikationseinstellungen → Modbus TCP. Beim Smart Dongle finden Sie Modbus TCP je nach Version auch im Web unter Überwachung → Dongle → Konfiguration.',
     hint: 'FusionSolar → Modbus TCP',
   ),
   (
     icon: Icons.router_outlined,
-    title: 'Adresse des Modbus-Endpunkts finden',
+    title: 'Port und Freigabe prüfen',
     detail:
-        'Suchen Sie im Router nach dem EMMA, Smart Dongle oder Wechselrichter, der Modbus bereitstellt. Verwenden Sie dessen private IP und den konfigurierten Port. Bei EMMA ist der Port üblicherweise 502.',
+        'Prüfen Sie, ob Modbus TCP lokal aktiviert ist. Notieren Sie den Port (meist 502). Bei eingeschränktem Zugriff muss die WLAN-IP dieses Geräts zugelassen sein. Die App benötigt Modbus TCP ohne TLS im vertrauenswürdigen Heimnetz. Keine Portweiterleitung im Router einrichten.',
     hint: 'Lokale IP und Modbus-Port',
   ),
   (
     icon: Icons.solar_power_outlined,
     title: 'Verbindungsart und Geräteadresse wählen',
     detail:
-        'Wählen Sie in der App „Über Huawei EMMA“ für die gesamte Anlage. Die App ermittelt die angeschlossenen Wechselrichter. Wählen Sie „Direkt am Wechselrichter“ für einen SUN2000 oder Smart Dongle und übernehmen Sie die Modbus-ID des gewünschten Wechselrichters aus FusionSolar.',
+        'Verbinden Sie sich wieder mit dem Heim-WLAN. Übernehmen Sie aus dem Router die IP der EMMA für die gesamte Anlage. Ohne EMMA verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des gewünschten Wechselrichters.',
     hint: 'Huawei SUN2000 → Verbindungsart',
   ),
   (
     icon: Icons.sensors,
     title: 'Verbindung in der App testen',
     detail:
-        'Tippen Sie auf „Verbinden und speichern“ und vergleichen Sie die Live-Werte mit FusionSolar. Bei einem Verbindungsfehler prüfen Sie das Heimnetz, die Modbus-Freigabe, die Client-IP und den Port.',
+        'Tragen Sie denselben Port wie in FusionSolar ein. Bei abweichendem Port verwenden Sie die manuelle Eingabe. Tippen Sie auf „Verbinden und speichern“. Fehlen Werte, prüfen Sie zuerst Verbindungsart und Geräteadresse.',
     hint: 'Huawei SUN2000 → Verbinden und speichern',
   ),
 ];

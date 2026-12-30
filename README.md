@@ -1,5 +1,9 @@
 # RCT Monitor
 
+**[Solaranlage Dev für Android herunterladen](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk)** · [SHA-256](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk.sha256) · [Build und Commit](https://github.com/TKlerx/solar-local/releases/tag/dev-latest)
+
+Die Entwicklungsversion mit violettem DEV-Symbol wird nach erfolgreicher Android-Prüfung auf `dev` aktualisiert. Sie ist keine stabile Version. Sie läuft neben Solaranlage und Preview mit eigenen Einstellungen und Daten. Zum Aktualisieren das neue Dev-APK über die vorhandene Dev-App installieren, nicht vorher deinstallieren. Die Links sind ab der ersten erfolgreichen Veröffentlichung verfügbar.
+
 App für Android, Windows und Linux zur Überwachung einer RCT-Power- oder Huawei-Anlage im Heimnetz. **Solaranlage** zeigt die aktuelle PV-Erzeugung, Netzbezug oder Einspeisung, den Nettoverbrauch im Haus und den Ladezustand der Batterie. Bewegte Punkte zeigen die Richtung aktiver Energieflüsse. Bei einem Verbindungsfehler bleiben die letzten lokal gespeicherten Werte sichtbar und die Animation pausiert.
 
 ## Einrichten
@@ -31,6 +35,20 @@ flutter build apk --release
 ```
 
 Ohne lokale Signierungskonfiguration verwendet die APK unter `build/app/outputs/flutter-apk/app-release.apk` den Debug-Schlüssel. Für parallele Tests neben einer Play-Installation verwende die Vorschau.
+
+## Diagnoseprotokoll für einen Vor-Ort-Test
+
+Das Diagnoseprotokoll ist standardmäßig aktiv. Unter **Einstellungen → Geräte und Verbindungen → Diagnoseprotokoll → Maximale Einträge** stehen 1.000, 3.000, 10.000 und 50.000 Abrufe zur Wahl. Die Voreinstellung von 3.000 entspricht bei einem Abruf alle 30 Sekunden rund 25 Stunden. Auch fehlgeschlagene Abrufe zählen. Sobald das Protokoll voll ist, ersetzt jeder neue Eintrag den ältesten. Protokoll und Einstellungen bleiben nach einem Neustart erhalten.
+
+Die Anzeige zeigt die Größe der gespeicherten JSON-Einträge ohne Datenbank-Verwaltungsdaten sowie die lokale Zeit des ältesten Eintrags. Wenn du das Limit verkleinerst, werden nach Bestätigung die überzähligen ältesten Einträge sofort gelöscht. Exportiere sie bei Bedarf vorher. Ein höheres Limit gilt für künftige Abrufe.
+
+1. Verbinde den Wechselrichter. Das Protokoll nutzt die normalen Abrufe ohne zusätzliche Geräteabfragen. Android-Hintergrundmessungen werden nur erfasst, wenn du diese separat aktiviert hast.
+2. Notiere zum Vergleich die Uhrzeit und die Werte auf der Wechselrichteranzeige.
+3. Öffne **Einstellungen → Geräte und Verbindungen → Diagnoseprotokoll → JSON speichern**. Du kannst während der Aufnahme exportieren. Über **Dauerhaft protokollieren** schaltest du die Aufnahme aus und wieder ein. **Protokoll löschen** entfernt die bisherigen Einträge. Das Messwertarchiv, exportierte Dateien und die Einstellung bleiben erhalten.
+
+Die Datei enthält Beginn und Ende jedes Abrufs in UTC, Hersteller, eine laufende Gerätenummer, Messwerte oder Fehlerkategorien. Positive Netzleistung bedeutet Bezug, positive Batterieleistung Entladung. Der Ladezustand ist ein Anteil von 0 bis 1. Fehlende Werte stehen als `null` in der Datei. Die Werte eines Abrufs können zeitlich versetzt sein. Gleichzeitiger Netzbezug und Batterieladung allein belegen keine Netzladung.
+
+Teile die Datei nur vertraulich, da Zeitstempel und Verbrauch Rückschlüsse auf den Haushalt erlauben. Die Datei enthält keine Seriennummern, Gerätenamen, Netzwerkadressen oder WLAN-Kennungen. Reguläre Archivsicherungen enthalten das Diagnoseprotokoll nicht.
 
 ## Windows
 
@@ -66,9 +84,14 @@ Bei **Anlage einrichten** den Hersteller **Huawei SUN2000** wählen. Der lokale 
 - **Direkt am Wechselrichter** verwendet die IP des Wechselrichters oder Dongles sowie Port und Geräteadresse. Netz und Haus können angezeigt werden, wenn der abgefragte Wechselrichter Zugriff auf einen aktiven Zähler meldet. Bei mehreren Geräten lässt sich je Wechselrichter ein Profil anlegen.
 - **Automatisch** behält die gewählte Geräteadresse und verwendet bei Erkennung einer EMMA deren Anlagenwerte. Bestehende Huawei-Profile bleiben nutzbar.
 
-Die Wallbox erscheint in der Übersicht beim Energiefluss. Ohne EMMA lässt sich nach einer kompatiblen **Huawei SCharger** mit aktivierter Northbound-Modbus-TCP-Schnittstelle suchen. Die Suche prüft plausible Messwerte, da diese Schnittstelle keine Modellkennung liefert. Eigene Ports und Geräteadressen lassen sich manuell eingeben. Bei angeschlossener EMMA zeigt die Phasenansicht Eingangs- und Ausgangsspannungen getrennt. Die animierte Anleitung ist in der Huawei-Einrichtung und in den Einstellungen verfügbar.
+Eine über EMMA erkannte Wallbox erscheint automatisch in der Übersicht. Über das Wallbox-Symbol öffnest du den Status mit Messzeit und verfügbaren Phasenwerten. Unter **Verbindung ändern** findest du die [Einrichtung je Modell](docs/wallboxes.md). Die animierte Huawei-Anleitung bleibt in den Einstellungen verfügbar.
 
-Die Anbindung über EMMA-A02 wurde mit zwei SUN2000 und einer Huawei SCharger an echter Hardware bestätigt. Für die direkte Wallbox-Anbindung liegen synthetische Modbus-Tests vor. Die [Protokolldokumentation](docs/huawei-protocol.md) nennt Quellen, Register und Kompatibilitätsgrenzen.
+| Anschluss | Einrichtung | Geprüft mit |
+| --- | --- | --- |
+| Huawei SCharger über EMMA | automatisch | EMMA-A02 mit zwei SUN2000 und SCharger an echter Hardware |
+| Huawei SCharger direkt | Suche oder IP, Northbound Modbus TCP | simulierten Registerwerten |
+| go-e Charger | IP, HTTP API v2 | simulierten HTTP-Antworten |
+| KEBA KeContact P30 c/x | IP, Modbus TCP | simulierten Registerwerten |
 
 ## Vorschau neben einer vorhandenen Installation
 

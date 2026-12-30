@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rct_monitor/app_settings.dart';
 import 'package:rct_monitor/dashboard_widgets.dart';
+import 'package:rct_monitor/diagnostic_log.dart';
 import 'package:rct_monitor/energy_archive.dart';
 import 'package:rct_monitor/energy_reading.dart';
 import 'package:rct_monitor/main.dart';
@@ -50,11 +51,34 @@ const wallbox = WallboxReading(
 );
 
 class _SettingsArchive extends EnergyArchive {
+  final _log = _SettingsLog();
+
+  @override
+  DiagnosticLog get diagnostics => _log;
+
   @override
   Future<int> count() async => 0;
 
   @override
   Future<int> sizeBytes() async => 0;
+}
+
+class _SettingsLog extends DiagnosticLog {
+  _SettingsLog() : super(() => throw UnimplementedError()) {
+    recording = true;
+    count = 1;
+    sizeBytes = 512;
+    oldest = DateTime(2026, 1, 2, 12, 30);
+  }
+
+  @override
+  Future<void> setEnabled(bool value) async => recording = value;
+
+  @override
+  Future<void> setLimit(int value) async => limit = value;
+
+  @override
+  Future<void> clear() async => count = 0;
 }
 
 Future<void> preview(WidgetTester tester, String name) async {
@@ -75,6 +99,70 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('diagnostic rotation permits export and clearing while enabled', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({});
+    final archive = _SettingsArchive();
+    final monitor = Monitor((_) async => energy);
+    final settings = AppSettings();
+    addTearDown(monitor.dispose);
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SettingsPage(
+          settings: settings,
+          monitor: monitor,
+          archive: archive,
+        ),
+      ),
+    );
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await monitor.restoreSetup();
+    await tester.pumpAndSettle();
+    await tap('Diagnoseprotokoll');
+    expect(find.text('512 B'), findsOneWidget);
+    expect(find.text('Ältester Eintrag'), findsOneWidget);
+    expect(find.textContaining('12:30'), findsOneWidget);
+    await tap('3.000');
+    await tap('50.000');
+    expect(archive.diagnostics.limit, 50000);
+    await tap('50.000');
+    await tap('1.000');
+    await tap('Abbrechen');
+    expect(archive.diagnostics.limit, 50000);
+    await tap('50.000');
+    await tap('1.000');
+    await tap('Bestätigen');
+    expect(archive.diagnostics.limit, 1000);
+    await tap('Dauerhaft protokollieren');
+    expect(archive.diagnostics.recording, isFalse);
+    await tap('Dauerhaft protokollieren');
+    expect(archive.diagnostics.recording, isTrue);
+    expect(await monitor.connect('192.168.10.8'), isTrue);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'JSON speichern'))
+          .enabled,
+      isTrue,
+    );
+    await tap('Protokoll löschen');
+    await tap('Bestätigen');
+    expect(archive.diagnostics.count, 0);
+    expect(archive.diagnostics.recording, isTrue);
+  });
+
   testWidgets('Wi-Fi confirmation survives a refresh on permission return', (
     tester,
   ) async {
@@ -286,6 +374,9 @@ void main() {
       expect(calls, isEmpty);
       expect(find.text('Geräteadresse: 0–247'), findsOneWidget);
       await tester.enterText(fields.at(2), '0');
+      await tester.pumpAndSettle();
+      expect(find.text('Geräteadresse: 0–247'), findsNothing);
+      expect(calls, isEmpty);
       await tester.ensureVisible(connect);
       await tester.tap(connect);
       await tester.pumpAndSettle();
@@ -409,6 +500,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Über Huawei EMMA').last);
     await tester.pumpAndSettle();
+    expect(find.text('Nicht verbunden'), findsNothing);
+    expect(find.textContaining('Port 502'), findsOneWidget);
     final fields = find.byType(EditableText);
     expect(fields, findsNWidgets(2));
     await tester.ensureVisible(fields.first);
@@ -432,6 +525,28 @@ void main() {
     await tester.ensureVisible(solarToday);
     await tester.pumpAndSettle();
     expect(find.text('12,50 kWh'), findsOneWidget);
+    await tester.tap(find.byTooltip('Wallbox').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Über Huawei EMMA verbunden'), findsOneWidget);
+    expect(find.text('Fahrzeug verbunden'), findsOneWidget);
+    expect(find.text('0,0 kW'), findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
+    expect(find.text('Wallbox suchen'), findsNothing);
+    await tester.ensureVisible(find.text('Verbindung ändern'));
+    await tester.tap(find.text('Verbindung ändern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Huawei SCharger').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('go-e Charger · API v2').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Wallbox suchen'), findsNothing);
+    await tester.tap(find.text('Schritt für Schritt'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('HTTP API v2'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Über Huawei EMMA verbunden'), findsOneWidget);
+    expect(calls, hasLength(1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -574,6 +689,31 @@ void main() {
   );
 
   // The guide must be reachable from the real setup and return to it.
+  testWidgets('adding Huawei after RCT starts with a Modbus port', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(RctMonitorApp(read: (_) async => energy));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final item = find.text(label).last;
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('IP-Adresse eingeben');
+    await tester.enterText(find.byType(EditableText), '192.168.10.8');
+    await tap('Verbinden und speichern');
+    await tap('Wechselrichter hinzufügen');
+    await tap('RCT Power');
+    await tap('Huawei SUN2000');
+    final fields = find.byType(EditableText);
+    expect(tester.widget<EditableText>(fields.at(1)).controller.text, '502');
+    expect(tester.widget<EditableText>(fields.first).controller.text, isEmpty);
+  });
+
   testWidgets('Huawei guide navigates all steps and returns to setup', (
     tester,
   ) async {
@@ -589,11 +729,12 @@ void main() {
     await tester.ensureVisible(guide);
     await tester.tap(guide);
     await tester.pumpAndSettle();
+    expect(find.textContaining('Geräteinbetriebnahme'), findsOneWidget);
     expect(find.text('Schritt 1 / 4'), findsOneWidget);
 
     await tester.tap(find.text('Weiter'));
     await tester.pumpAndSettle();
-    expect(find.text('Adresse des Modbus-Endpunkts finden'), findsOneWidget);
+    expect(find.text('Port und Freigabe prüfen'), findsOneWidget);
     await tester.tap(find.text('Zurück'));
     await tester.pumpAndSettle();
     expect(find.text('Schritt 1 / 4'), findsOneWidget);
@@ -626,8 +767,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Wallbox verbinden').first);
     await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsOneWidget);
+    await tester.tap(find.text('Erweitert'));
+    await tester.pumpAndSettle();
     final fields = find.byType(EditableText);
+    await tester.enterText(fields.at(0), '999.0.0.1');
+    final save = find.text('Verbinden und speichern');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final warning = find.text('Bitte eine IP-Adresse im Heimnetz eingeben.');
+    expect(warning, findsOneWidget);
     await tester.enterText(fields.at(0), '192.168.10.4');
+    await tester.pumpAndSettle();
+    expect(warning, findsNothing);
+    expect(calls, isEmpty);
     await tester.enterText(fields.at(2), '255');
     final connect = find.text('Verbinden und speichern');
     await tester.ensureVisible(connect);

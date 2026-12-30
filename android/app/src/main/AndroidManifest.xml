@@ -9,7 +9,7 @@
         android:label="${applicationLabel}"
         android:name="${applicationName}"
         android:allowBackup="false"
-        android:icon="@drawable/solar_launcher">
+        android:icon="${applicationIcon}">
         <!-- Use Skia to avoid the startup shader failure on the Android 10 test device. -->
         <meta-data android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />

@@ -106,6 +106,7 @@ class _EnergyFlowDiagramState extends State<EnergyFlowDiagram>
     };
     final batteryStatus = switch (battery?.round()) {
       null => noBattery ? 'Kein Speicher' : null,
+      0 when reading?.atDischargeLimit == true => 'Reserve',
       0 => charge != null && (charge * 100).round() == 100 ? 'Voll' : 'Ruht',
       > 0 => 'Entlädt · ${_power(context, battery)}',
       _ => 'Lädt · ${_power(context, battery)}',
