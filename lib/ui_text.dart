@@ -114,8 +114,8 @@ const _english = {
   'Über Huawei EMMA': 'Via Huawei EMMA',
   'Direkt am Wechselrichter': 'Direct to inverter',
   'Automatisch': 'Automatic',
-  'Geben Sie die lokale IP des EMMA ein. Die App liest die gesamte Anlage über Modbus TCP.':
-      'Enter the local EMMA IP. The app reads the whole site via Modbus TCP.',
+  'EMMA liefert die gesamte Anlage inklusive erkannter Wallbox. Prüfen Sie in FusionSolar Modbus TCP und Port 502 oder den dort eingestellten Port.':
+      'EMMA covers the whole site including detected chargers. Check Modbus TCP and port 502 or the configured port in FusionSolar.',
   'Die IP-Adresse des EMMA steht in der Geräteliste Ihres Routers.':
       'Find the EMMA IP address in your router’s device list.',
   'Gesamte Anlage über Huawei EMMA': 'Whole site via Huawei EMMA',
@@ -148,25 +148,75 @@ const _english = {
   'Huawei Schritt für Schritt': 'Huawei step-by-step guide',
   'Huawei einrichten': 'Set up Huawei',
   'Schritt': 'Step',
+  'Die Suche findet RCT Power und Huawei im Heimnetz. Für Huawei zuerst Modbus TCP in FusionSolar prüfen.':
+      'Search finds RCT Power and Huawei on your home network. For Huawei, check Modbus TCP in FusionSolar first.',
+  'RCT Power nutzt Port 8899. Die lokale IP steht im Router. Eine Freigabe in FusionSolar ist nicht nötig.':
+      'RCT Power uses port 8899. Find the local IP in your router. No FusionSolar setup is required.',
+  'Verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des Wechselrichters.':
+      'Use the dongle or SUN2000 IP and the inverter’s Modbus ID.',
+  'IP-Adresse von EMMA': 'EMMA IP address',
+  'Wallbox-Modell': 'Charger model',
+  'Verbindung ändern': 'Change connection',
+  'Automatisch erkannt · Keine Einrichtung nötig':
+      'Detected automatically · No setup needed',
+  'Prüfe die Verbindung zu EMMA im Heim-WLAN.':
+      'Check your connection to EMMA on your home Wi-Fi.',
+  'Wieder über EMMA lesen': 'Switch back to EMMA',
+  'Direkte Verbindung entfernen?': 'Remove direct connection?',
+  'Die App liest die Wallbox wieder über EMMA. Der Ladevorgang läuft unverändert weiter.':
+      'The app will read the charger via EMMA again. Charging is unaffected.',
+  'Nur das lokale Profil wird entfernt. Der Ladevorgang läuft unverändert weiter.':
+      'Only the local profile will be removed. Charging is unaffected.',
+  'Abbrechen': 'Cancel',
+  'Entfernen': 'Remove',
+  'Erweitert': 'Advanced',
+  'Prüfe Port und Geräteadresse unter „Erweitert“.':
+      'Check the port and unit ID under Advanced.',
+  'Experimentell · Bisher nur im Simulator geprüft':
+      'Experimental · Tested with a simulator only',
+  'Schritt für Schritt': 'Step by step',
+  'So funktioniert EMMA': 'How EMMA works',
+  'Prüfe in FusionSolar, ob der SCharger in derselben Anlage wie EMMA erscheint.':
+      'In FusionSolar, check that the SCharger and EMMA belong to the same plant.',
+  'Verbinde Solaranlage im Heim-WLAN über Huawei EMMA. Die Wallbox wird automatisch übernommen.':
+      'On your home Wi-Fi, connect Solaranlage via Huawei EMMA. The charger appears automatically.',
+  'Tippe auf „Wallbox aktualisieren“. Bei „Bereit“ sind 0 kW normal. Eine zweite Verbindung ist nicht nötig.':
+      'Tap “Refresh EV charger”. A reading of 0 kW is normal when ready. No second connection is needed.',
+  'Verbinde dein Gerät und die Wallbox mit demselben Heimnetz. Im Gast-WLAN sind Geräte oft voneinander getrennt.':
+      'Connect your device and charger to the same home network. Guest Wi-Fi often isolates devices.',
+  'Prüfe die lokale Modbus-TCP-Freigabe am SCharger. Bei Anbindung über EMMA nutze die automatische Erkennung der Anlage.':
+      'Check that local Modbus TCP is enabled on the SCharger. With EMMA, use automatic detection through the plant.',
+  'Aktiviere in der go-e App die lokale HTTP API v2. Benötigt wird Firmware 051.4 oder neuer. Ein Cloud-Token ist nicht nötig.':
+      'Enable the local HTTP API v2 in the go-e app. Requires firmware 051.4 or newer. No cloud token needed.',
+  'Prüfe die P30-Serie und Modbus TCP. Unterstützt werden c ab 3.10.16 und x ab 1.11 mit Geräteadresse 255.':
+      'Check your P30 series and Modbus TCP. Use c series 3.10.16 or later or x series 1.11 or later with unit ID 255.',
+  'Starte die Suche oder gib die IP der Wallbox aus dem Router ein. Passe Port und Geräteadresse bei Bedarf unter „Erweitert“ an.':
+      'Search or enter the charger IP from your router. Adjust the port and unit ID under Advanced if needed.',
+  'Öffne im Router die Liste der Heimnetzgeräte und übernimm die lokale IPv4-Adresse der Wallbox.':
+      'Find the charger in the device list on your router and enter its local IPv4 address.',
+  'Tippe auf „Verbinden und speichern“. Erst nach einer gültigen Messung wird das Profil gespeichert.':
+      'Tap “Connect and save”. The profile is saved after a valid reading.',
+  'Keine gültige Antwort. Prüfe Heim-WLAN, IP-Adresse und HTTP API v2 in der go-e App.':
+      'No valid response. Check your home Wi-Fi, the IP address and HTTP API v2 in the go-e app.',
   'Fertig': 'Done',
   'Zurück': 'Back',
   'Weiter': 'Next',
   'Modbus in FusionSolar aktivieren': 'Enable Modbus in FusionSolar',
-  'Aktivieren Sie mit Installateurzugang Modbus TCP am EMMA, Smart Dongle oder Wechselrichter. Falls eine Client-IP verlangt wird, geben Sie die lokale IP des Handys oder PCs mit Solaranlage ein. Die App benötigt lokales Modbus TCP ohne TLS.':
-      'With installer access, enable Modbus TCP on the EMMA, Smart Dongle or inverter. If it asks for a client IP, enter the local IP of the phone or PC running Solaranlage. The app needs local Modbus TCP without TLS.',
+  'Öffnen Sie in FusionSolar mit Installateurrechten die Geräteinbetriebnahme. Bei EMMA wählen Sie Einstellungen → Kommunikationseinstellungen → Modbus TCP. Beim Smart Dongle finden Sie Modbus TCP je nach Version auch im Web unter Überwachung → Dongle → Konfiguration.':
+      'Open Device commissioning in FusionSolar with installer access. For EMMA, choose Settings → Communication settings → Modbus TCP. For Smart Dongle, some web versions also offer Monitoring → Dongle → Configuration.',
   'FusionSolar → Modbus TCP': 'FusionSolar → Modbus TCP',
-  'Adresse des Modbus-Endpunkts finden': 'Find the Modbus endpoint address',
-  'Suchen Sie im Router nach dem EMMA, Smart Dongle oder Wechselrichter, der Modbus bereitstellt. Verwenden Sie dessen private IP und den konfigurierten Port. Bei EMMA ist der Port üblicherweise 502.':
-      'Look in your router for the EMMA, Smart Dongle or inverter that provides Modbus. Use its private IP and configured port. EMMA usually uses port 502.',
+  'Port und Freigabe prüfen': 'Check port and access',
+  'Prüfen Sie, ob Modbus TCP lokal aktiviert ist. Notieren Sie den Port (meist 502). Bei eingeschränktem Zugriff muss die WLAN-IP dieses Geräts zugelassen sein. Die App benötigt Modbus TCP ohne TLS im vertrauenswürdigen Heimnetz. Keine Portweiterleitung im Router einrichten.':
+      'Check that local Modbus TCP is enabled. Note the port (usually 502). For restricted access, allow this device’s Wi-Fi IP. The app requires Modbus TCP without TLS on a trusted LAN. Do not forward ports on the router.',
   'Lokale IP und Modbus-Port': 'Local IP and Modbus port',
   'Verbindungsart und Geräteadresse wählen':
       'Choose the connection mode and unit ID',
-  'Wählen Sie in der App „Über Huawei EMMA“ für die gesamte Anlage. Die App ermittelt die angeschlossenen Wechselrichter. Wählen Sie „Direkt am Wechselrichter“ für einen SUN2000 oder Smart Dongle und übernehmen Sie die Modbus-ID des gewünschten Wechselrichters aus FusionSolar.':
-      'Choose “Via Huawei EMMA” in the app for the whole site. The app detects the connected inverters. Choose “Direct to inverter” for a SUN2000 or Smart Dongle, and enter the desired inverter’s Modbus ID from FusionSolar.',
+  'Verbinden Sie sich wieder mit dem Heim-WLAN. Übernehmen Sie aus dem Router die IP der EMMA für die gesamte Anlage. Ohne EMMA verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des gewünschten Wechselrichters.':
+      'Reconnect to your home Wi-Fi. Use the EMMA IP from your router for the entire site. Without EMMA, use the dongle or SUN2000 IP and the Modbus ID of the intended inverter.',
   'Huawei SUN2000 → Verbindungsart': 'Huawei SUN2000 → Connection mode',
   'Verbindung in der App testen': 'Test the connection in the app',
-  'Tippen Sie auf „Verbinden und speichern“ und vergleichen Sie die Live-Werte mit FusionSolar. Bei einem Verbindungsfehler prüfen Sie das Heimnetz, die Modbus-Freigabe, die Client-IP und den Port.':
-      'Tap “Connect and save” and compare live readings with FusionSolar. If the connection fails, check the home network, Modbus access, client IP and port.',
+  'Tragen Sie denselben Port wie in FusionSolar ein. Bei abweichendem Port verwenden Sie die manuelle Eingabe. Tippen Sie auf „Verbinden und speichern“. Fehlen Werte, prüfen Sie zuerst Verbindungsart und Geräteadresse.':
+      'Enter the same port as in FusionSolar. Enter a custom port manually. Tap “Connect and save”. For missing readings, check the connection mode and unit ID first.',
   'Huawei SUN2000 → Verbinden und speichern':
       'Huawei SUN2000 → Connect and save',
   'Der Modbus-TCP-Port lehnt die Verbindung ab. Prüfen Sie in FusionSolar, ob Modbus TCP am Wechselrichter, Smart Dongle oder EMMA aktiviert ist.':
@@ -203,8 +253,8 @@ const _english = {
       'Experimental connection: not yet verified on hardware.',
   'Experimentelle Anbindung: noch nicht am Gerät bestätigt. Die App liest ausschließlich Messwerte.':
       'Experimental connection: not yet verified on hardware. The app only reads measurements.',
-  'Huawei benötigt eine freigegebene lokale Modbus-TCP-Verbindung. Port meist 502, bei direkter Verbindung auch 6607. Geräteadresse passend zur Anlage wählen.':
-      'Huawei requires an enabled local Modbus TCP connection. The port is usually 502, or 6607 for a direct connection. Choose the unit ID configured for your system.',
+  'Mit EMMA wählen Sie „Über Huawei EMMA“. Sonst prüfen Sie in FusionSolar den Modbus-TCP-Port (meist 502, direkt teils 6607).':
+      'With EMMA, choose “Via Huawei EMMA”. Otherwise check the Modbus TCP port in FusionSolar (usually 502, sometimes 6607 for a direct connection).',
   'Direkte Verbindung im Heimnetz. Modbus TCP muss an der Wallbox freigegeben sein. Die Anbindung über EMMA verwendet andere Register und wird hier nicht unterstützt.':
       'Direct connection on your home network. Modbus TCP must be enabled on the charger. EMMA uses different registers and is not supported here.',
   'Wallbox nicht lesbar. Prüfen Sie Heim-WLAN, IP-Adresse und die direkte Modbus-TCP-Freigabe an der Wallbox.':
@@ -286,6 +336,12 @@ const _english = {
   'Nettoüberschuss': 'Net surplus',
   'Nettoverbrauch': 'Net consumption',
   'Kein Speicher': 'No battery',
+  'Reserve': 'Reserve',
+  'Batterie · Reserve': 'Battery · Reserve',
+  'Entladegrenze': 'Discharge limit',
+  'AC-Ausgang heute': 'AC output today',
+  'Der AC-Ausgang kann auch Batteriestrom enthalten. Der Verbrauch kommt direkt vom EMMA-Tageszähler.':
+      'AC output can include battery power. Consumption comes directly from EMMA’s daily counter.',
   'Ruht': 'Idle',
   'Voll': 'Full',
   'Nicht verfügbar': 'Unavailable',
