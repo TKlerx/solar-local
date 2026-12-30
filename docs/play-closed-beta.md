@@ -2,11 +2,21 @@
 
 ## Release
 
-Use the **Closed testing** track and the regular Android ID **`de.klerx.solarlocal`**, target API **36**. Merge the reviewed changes from [#16](https://github.com/TKlerx/solar-local/pull/16) and [#19](https://github.com/TKlerx/solar-local/pull/19) into `dev` once they are ready. Tag the exact tested source and build its release App Bundle using the real upload key. Keep it as the candidate for subsequent promotion to Production. Use the next unused version code in Play Console. [Play release guide](https://support.google.com/googleplay/android-developer/answer/9859348) · [Android target API](https://support.google.com/googleplay/android-developer/answer/11926878)
+Use the **Closed testing** track and the regular Android ID **`de.klerx.solarlocal`**, target API **36**. Use Play App Signing and keep the registered upload key outside the repository. Follow the [release build instructions](../README.md#google-play-beta). Tag the exact tested source and build its release App Bundle using the real upload key. Keep it as the candidate for subsequent promotion to Production. Use the next unused version code in Play Console. [Play release guide](https://support.google.com/googleplay/android-developer/answer/9859348) · [Android target API](https://support.google.com/googleplay/android-developer/answer/11926878)
 
 Before uploading, run `python tool/check_android_notices.py build/app/outputs/bundle/release/app-release.aab`. The check verifies the bundled license texts and the Linux source URLs against the locked dependency versions. The app displays them under **Settings → Open-source licenses**.
 
 In Play Console, create the app as **Solaranlage**. Add the tester email list or Google Group, enable the intended countries, and share the opt-in link after the release becomes available. For a newly registered personal account, keep at least 12 testers continuously opted in for 14 days before applying for production access. [Closed testing setup](https://support.google.com/googleplay/android-developer/answer/9845334) · [Personal account testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+
+## Update rehearsal
+
+1. Install the preceding release through the same Play track. Save a profile, wait for a live sample and note its timestamp. Create a JSON backup under **Settings → History and backup** and keep it outside app storage.
+2. Build with the highest code used in any track and compare the upload certificate. For installed APKs, compare the **app signing** certificate with the one in Play Console. The upload key alone cannot prove update compatibility.
+3. Update through Play without uninstalling. With the inverter offline, verify that the original profile, settings, last timestamp and history are still available. Reconnect and verify that a fresh reading appears in the same archive.
+4. Check that the selected home network still gates background sampling. Verify one scheduled sample and a skipped run on another network. Promote the tested bundle only after the checks pass.
+5. For a different app ID or incompatible signing key, export a backup before removing any app. Restore it in the new installation, verify the profiles and measurements, and reconfirm Wi-Fi. Keep the original data until recovery has been checked.
+
+[Android app signing](https://developer.android.com/studio/publish/app-signing) · [Version codes](https://developer.android.com/studio/publish/versioning)
 
 ## Listing copy
 
@@ -42,12 +52,12 @@ Google evaluates whether the declared feature justifies background location for 
 
 ## App content and review evidence
 
-- **Privacy policy URL** · Use the [public Solaranlage privacy policy](https://github.com/TKlerx/solar-local/blob/dev/PRIVACY.md) once #16 is merged into `dev`. Open the URL signed out and from **Settings → Help → Privacy policy** on the signed candidate. Confirm the Play listing support email and developer identity.
+- **Privacy policy URL** · Use the [public Solaranlage privacy policy](https://github.com/TKlerx/solar-local/blob/dev/PRIVACY.md). Open the URL signed out and from **Settings → Help → Privacy policy** on the signed candidate. Confirm the Play listing support email and developer identity.
 - **Data safety** · The audited code reads from local equipment and stores profiles, Wi-Fi identifiers and measurements on-device. There is no app account or analytics SDK. CSV exports and backups go to the destination the user selects. In Play Console, verify the collection and sharing answers against the exact release and its dependencies. The Play form generally excludes data that is only processed locally and user-initiated transfers may qualify for an exemption. [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469)
 - **Mesh Wi-Fi** · With background recording enabled, connect to another access point and select **Add current access point** in Settings. Confirm the Wi-Fi name and access point ID after a successful inverter read. Under **Saved inverters**, remove one access point to revoke its approval. Removing the last one disables background recording for that inverter.
 - **App access instructions** · No app account is required. **View demo** from the start screen shows sample readings without local hardware. The background recording setting is available after a successful connection to a supported local inverter or gateway. The review video demonstrates that path with an Android device on the test LAN. [App content guidance](https://support.google.com/googleplay/android-developer/answer/9859455)
 - **Other App content fields** · The app contains no ads. Complete the content rating questionnaire and confirm the intended audience, store contact email and countries when creating the app entry. [App content guidance](https://support.google.com/googleplay/android-developer/answer/9859455)
-- **Store assets** · Supply a 512 × 512 icon, 1024 × 500 feature graphic, and at least two phone screenshots. Use demo data or a synthetic test installation so the listing reveals no private plant or network details. [Play asset specifications](https://support.google.com/googleplay/android-developer/answer/9866151)
+- **Store assets** · Export the [512 × 512 icon](play/icon.svg) and [1024 × 500 feature graphic](play/feature.svg) as PNGs. Install Fira Sans for the German caption. For example, run `rsvg-convert docs/play/feature.svg -o feature.png` and `rsvg-convert docs/play/icon.svg -o icon.png`. Use the [dashboard](play/dashboard.png), [demo](play/demo.png) and [history](play/history.png) screenshots captured on an Android 16 emulator with simulated readings. Refresh these when the UI changes. Check for private identifiers before uploading. [Play asset specifications](https://support.google.com/googleplay/android-developer/answer/9866151)
 
 ### Record the Android review video
 

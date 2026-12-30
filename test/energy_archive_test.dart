@@ -34,6 +34,21 @@ void main() {
         ),
       );
 
+  test('gaps follow archive cadence and preserve a measured zero', () async {
+    await archive.record(sample(0, solar: 0));
+    await archive.record(sample(5));
+    await archive.record(sample(15));
+    await archive.record(sample(35), background: true);
+    await archive.record(sample(60), background: true);
+    final rows = await archive.between('TEST-1');
+    expect(rows.first.energy.solarWatts, 0);
+    expect(EnergyArchive.missingIntervals(rows).toList(), [
+      (after: sample(5).time, before: sample(15).time),
+      (after: sample(35).time, before: sample(60).time),
+    ]);
+    expect(EnergyArchive.missingIntervals([]), isEmpty);
+  });
+
   test('keeps the newest sample per interval and device', () async {
     await archive.record(sample(4, solar: 0));
     await archive.record(sample(1, solar: 80));

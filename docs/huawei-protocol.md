@@ -6,6 +6,8 @@ Der SUN2000-Adapter liest lokal über Modbus TCP. Hersteller, Port und Gerätead
 
 Huawei wird per lokaler IP eingerichtet. Bei freigegebenem Modbus TCP erlaubt **Direkt am Wechselrichter** die Angabe von Port und Unit-ID (0–247; bei Dongles die Adresse des Wechselrichters). **Über Huawei EMMA** verwendet den Anlagen-Endpunkt auf Unit-ID 0 und normalerweise Port 502. **Automatisch** beginnt mit dem gewählten Wechselrichter und prüft beim beobachteten Gateway-Fehler am Zähler auf EMMA. Die Verbindungsart wird pro Profil gespeichert. Die Verbindung verwendet Modbus TCP ohne TLS.
 
+Die Suche prüft nach einer SUN2000-Kennung am selben Anschluss zusätzlich die Geräteadresse 2. Gleiche Seriennummern erscheinen pro Anschluss nur einmal. EMMA liefert die Anlage über ihre eigene Geräteliste. Die Erkennung zweier direkter Geräte wurde mit synthetischen Modbus-Antworten in `test/inverter_discovery_test.dart` geprüft.
+
 ## EMMA-Anlagenwerte
 
 Die App liest Anlagenwerte per FC03 und fragt die Geräteliste mit FC2B/0E ab. Sie übernimmt aktuelle PV-, Haus-, Netz- und Speicherleistung (30354–30361), bevorzugt die Netzleistung des eingebauten Zählers (31657), verwendet positiven Netzbezug und rechnet die Batterieleistung auf positive Entladung um. Für Tages- und Gesamtenergien verwendet sie die PV-, AC-, Netz-, Speicher- und Verbrauchszähler von EMMA. Ein gemeldeter Haus-Gesamtwert unter dem Tageswert bleibt als Rohwert in den technischen Details gekennzeichnet. Bei expliziter EMMA-Verbindung liest die App die Leistungen und Tageserträge der erkannten SUN2000 zusätzlich einzeln.

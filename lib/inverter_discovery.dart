@@ -104,32 +104,56 @@ Stream<DiscoveredInverter> discoverEnergyInverters(bool Function() cancelled) =>
           model: 'RCT Power',
         ));
       }
-      for (final (port, unit) in const [(502, 0), (502, 1), (6607, 1)]) {
+      for (final port in const [502, 6607]) {
         if (cancelled()) break;
-        final huawei = await _probe(
-          () => readHuaweiIdentity(
-            address,
-            port: port,
-            unitId: unit,
-            timeout: _probeTimeout,
-          ),
-        );
-        if (huawei == null) continue;
-        devices.add((
-          device: (address: address, serial: huawei.serial),
-          connection: InverterConnection.huawei(
-            port: port,
-            unitId: unit,
-            huaweiMode: huawei.mode,
-          ),
-          model: huawei.mode == HuaweiConnectionMode.emma
-              ? 'Huawei EMMA'
-              : huawei.model,
-        ));
-        if (huawei.mode == HuaweiConnectionMode.emma) break;
+        final found = await discoverHuaweiAt(address, port, cancelled);
+        devices.addAll(found);
+        if (found.any(
+          (entry) => entry.connection.huaweiMode == HuaweiConnectionMode.emma,
+        )) {
+          break;
+        }
       }
       return devices;
     });
+
+/// A dongle can expose more than one inverter at the same address.
+/// Only try the second unit after the endpoint identifies as a SUN2000.
+Future<List<DiscoveredInverter>> discoverHuaweiAt(
+  String address,
+  int port,
+  bool Function() cancelled,
+) async {
+  final devices = <DiscoveredInverter>[];
+  for (final unit in [if (port == 502) 0, 1, 2]) {
+    if (cancelled() || (unit == 2 && devices.isEmpty)) break;
+    final identity = await _probe(
+      () => readHuaweiIdentity(
+        address,
+        port: port,
+        unitId: unit,
+        timeout: _probeTimeout,
+      ),
+    );
+    if (identity == null ||
+        devices.any((entry) => entry.device.serial == identity.serial)) {
+      continue;
+    }
+    devices.add((
+      device: (address: address, serial: identity.serial),
+      connection: InverterConnection.huawei(
+        port: port,
+        unitId: unit,
+        huaweiMode: identity.mode,
+      ),
+      model: identity.mode == HuaweiConnectionMode.emma
+          ? 'Huawei EMMA'
+          : identity.model,
+    ));
+    if (identity.mode == HuaweiConnectionMode.emma) break;
+  }
+  return devices;
+}
 
 Stream<DiscoveredWallbox> discoverWallboxes(bool Function() cancelled) =>
     _scan(cancelled, (address) async {

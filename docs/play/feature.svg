@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <title>Solaranlage</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1">
+      <stop stop-color="#f8fbf2"/><stop offset="1" stop-color="#b1e6d3"/>
+    </linearGradient>
+    <linearGradient id="panels" x2="0.3" y2="1">
+      <stop stop-color="#23746a"/><stop offset="1" stop-color="#084d4b"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1024V500H0Z"/>
+  <g fill="#ffc756">
+    <circle cx="749" cy="178" r="242" opacity=".10"/>
+    <circle cx="749" cy="178" r="176" opacity=".19"/>
+    <circle cx="749" cy="178" r="110"/>
+  </g>
+  <path fill="#8bcdb7" d="M0 419Q240 325 468 375T1024 191V500H0Z"/>
+  <path fill="#388f79" d="M0 393C312 358 379 551 699 323Q913 197 1024 264V500H0Z"/>
+  <path fill="#10594e" d="M0 443Q210 486 397 412T1024 374V500H0Z"/>
+  <path fill="#fffae5" d="M663 223H954L1121 500H493Z"/>
+  <g transform="translate(662 219) skewX(-31)">
+    <rect width="320" height="237" rx="8" fill="url(#panels)" stroke="#effff6" stroke-width="8"/>
+    <path d="M80 0V237M160 0V237M240 0V237M0 79H320M0 158H320"
+          fill="none" stroke="#bcead9" stroke-width="4"/>
+    <path d="M5 6H200L120 231H5Z" fill="#fff" opacity=".07"/>
+  </g>
+  <path fill="#073f3c" d="M502 461H836L985 214L1142 500H478Z"/>
+  <text x="88" y="218" fill="#083e39" font-family="Fira Sans,sans-serif" font-weight="700" font-size="78" letter-spacing="-2">Solaranlage</text>
+  <text x="92" y="278" fill="#165e52" font-family="Fira Sans,sans-serif" font-size="32">Deine Energie im Heimnetz</text>
+</svg>

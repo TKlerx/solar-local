@@ -334,6 +334,27 @@ class _HistoryPageState extends State<HistoryPage> {
                         ),
                       ),
                     const SizedBox(height: 12),
+                    if (widget.archive != null && plotData.gaps.isNotEmpty)
+                      ExpansionTile(
+                        title: Text(
+                          '${context.tr("Messlücken")} (${plotData.gaps.length})',
+                        ),
+                        subtitle: const AppText(
+                          'Zeiten zwischen aufgezeichneten Messungen',
+                        ),
+                        children: [
+                          for (final gap in plotData.gaps.reversed.take(10))
+                            ListTile(
+                              title: Text(
+                                context.readingInterval(gap.after, gap.before),
+                              ),
+                            ),
+                          if (plotData.gaps.length > 10)
+                            const AppText(
+                              'Die letzten 10 Lücken werden angezeigt.',
+                            ),
+                        ],
+                      ),
                     if (widget.archive != null)
                       TextButton.icon(
                         icon: const Icon(Icons.download),
@@ -524,6 +545,7 @@ class _PlotData {
   _PlotData(this.samples, this.series, {this.day});
 
   final List<EnergySample> samples;
+  late final gaps = EnergyArchive.missingIntervals(samples).toList();
   final EnergySeries series;
   final DateTimeRange? day;
   bool get isGrid =>
@@ -859,7 +881,7 @@ class _HistoryChart extends CustomPainter {
       };
     }
 
-    ({Offset point, double value, int bucket, bool background})? previous;
+    ({Offset point, double value, EnergySample sample})? previous;
     for (final sample in data.samples) {
       final value = data.measure(sample);
       if (value == null) {
@@ -867,17 +889,8 @@ class _HistoryChart extends CustomPainter {
         continue;
       }
       final point = data.scale.point(size, sample, value);
-      final timestamp = sample.time.millisecondsSinceEpoch;
-      final bucket =
-          timestamp - timestamp % EnergyArchive.resolution.inMilliseconds;
       final prior = previous;
-      final background = sample.energy.details['backgroundSample'] == 1;
-      if (prior == null ||
-          bucket - prior.bucket >
-              (background || prior.background
-                      ? const Duration(minutes: 20)
-                      : EnergyArchive.resolution)
-                  .inMilliseconds) {
+      if (prior == null || EnergyArchive.hasGap(prior.sample, sample)) {
         canvas.drawCircle(point, 2, paintFor(value));
       } else if (data.isDirectional && prior.value * value < 0) {
         final split = Offset.lerp(
@@ -894,12 +907,7 @@ class _HistoryChart extends CustomPainter {
           paintFor(value == 0 ? prior.value : value),
         );
       }
-      previous = (
-        point: point,
-        value: value,
-        bucket: bucket,
-        background: background,
-      );
+      previous = (point: point, value: value, sample: sample);
     }
   }
 
