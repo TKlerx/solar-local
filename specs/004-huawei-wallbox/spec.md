@@ -15,6 +15,14 @@ Eigene RCT- und Huawei-Anlagen lokal auslesen und die Energieübersicht verstän
 - Farbige Übersicht mit Solarleistung, AC-Tagesertrag, Batterie-SOC, Energiefluss, Wallbox und Zeit bis zum nächsten Abruf. Lesbar in hellem/dunklem Modus bei schmaler Breite und großer Schrift.
 - Keine Hardwarekompatibilität ohne erfolgreichen Gerätevergleich behaupten.
 
+## Direkte Wallboxen neben EMMA
+
+- go-e Charger ab Firmware 051.4: ausschließlich lokales HTTP API v2, `GET /api/status?filter=nrg`. Keine Weiterleitungen, keine Cloud, kein API-v1-Format. Nicht erfolgreiche Antworten, mehr als 8.192 Byte oder Zeitüberschreitungen ergeben keinen Live-Wert.
+- KEBA KeContact P30 c-series ab 3.10.16 und x-series ab 1.11: ausschließlich Modbus TCP FC03, Unit 255. Wirkleistung aus Register 1020 (mW), optionale Phasenwerte in V und mA. Register, Skalierung und Quellen: [Wallboxen](../../docs/wallboxes.md).
+- Keine Steuerbefehle. Fehlende Phasenwerte bleiben unbekannt; gemessene 0 W bleiben sichtbar. Ein Verbindungsabbruch gilt nicht als erfolgreicher Abruf. Bei Fehlern darf eine frühere Messung nicht als live erscheinen.
+- Erst eine gültige Messung ersetzt das gespeicherte Direktprofil. Modell, Adresse, Port und Geräteadresse bleiben nach Neustart erhalten. Das Direktprofil hat Vorrang. Nach bestätigtem Entfernen erscheint die von EMMA gemeldete Wallbox wieder, auch ohne erneute Einrichtung.
+- Synthetische HTTP- und Modbus-Antworten prüfen Protokoll und Fehlerfälle. Für die Hardwareabnahme separat Modell, Firmware und Vergleich mit der Geräteanzeige im Leerlauf und beim Laden dokumentieren. Simulatorergebnisse belegen keine Hardwarekompatibilität.
+
 ## Umsetzung
 
 Eigener Modbus-TCP-Lesetransport, Adapter für SUN2000, EMMA und die direkte Wallbox sowie ein Wallboxmonitor. Verbindungseinstellungen pro Geräteprofil werden als gemeinsamer Preference-Wert gespeichert und beim Lesen migriert. Die App verwendet das bestehende Energiearchiv und dessen Format.
