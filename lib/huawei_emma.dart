@@ -91,12 +91,13 @@ Future<EmmaReading?> readEmma(
       final devices = await _devices(reader);
       if (identified) {
         await _readInverters(reader, devices, details);
-        if (soc != null && soc <= 2000 && _i32(power, 12) == 0) {
-          final cutoff = await _idleCutoff(reader, devices, soc);
-          if (cutoff != null) details['batteryCutoffPercent'] = cutoff / 10;
-        }
       }
       await _readWallbox(reader, devices, details);
+      // Probe the optional reserve last: a timeout closes the shared reader.
+      if (identified && soc != null && soc <= 2000 && _i32(power, 12) == 0) {
+        final cutoff = await _idleCutoff(reader, devices, soc);
+        if (cutoff != null) details['batteryCutoffPercent'] = cutoff / 10;
+      }
     }
   } on Exception {
     // Downstream devices must not hide a valid site sample.
