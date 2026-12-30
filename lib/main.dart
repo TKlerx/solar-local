@@ -404,6 +404,93 @@ class _MonitorPageState extends State<_MonitorPage> {
       ),
   ];
 
+  Widget _manualConnectionForm(BuildContext context, bool busy) => Form(
+    key: _form,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppText(
+          _manufacturer == InverterManufacturer.rct
+              ? 'RCT Power nutzt Port 8899. Die lokale IP steht im Router. Eine Freigabe in FusionSolar ist nicht nötig.'
+              : _huaweiMode == HuaweiConnectionMode.emma
+              ? 'Die IP-Adresse des EMMA steht in der Geräteliste Ihres Routers.'
+              : 'Verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des Wechselrichters.',
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          label: context.tr(
+            _manufacturer == InverterManufacturer.huawei &&
+                    _huaweiMode == HuaweiConnectionMode.emma
+                ? 'IP-Adresse von EMMA'
+                : 'IP-Adresse des Wechselrichters',
+          ),
+          child: TextFormField(
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+            controller: _address,
+            enabled: !_monitor.busy,
+            autocorrect: false,
+            keyboardType: TextInputType.url,
+            textInputAction: _manufacturer == InverterManufacturer.huawei
+                ? TextInputAction.next
+                : TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: context.tr('IP-Adresse'),
+              errorMaxLines: 4,
+              hintText: context.tr('z. B. 192.168.1.25'),
+              border: OutlineInputBorder(),
+            ),
+            validator: (value) => isLocalAddress(value?.trim() ?? '')
+                ? null
+                : context.tr('Bitte eine IP-Adresse im Heimnetz eingeben.'),
+            onFieldSubmitted: _manufacturer == InverterManufacturer.huawei
+                ? null
+                : (_) => _connect(),
+          ),
+        ),
+        if (_manufacturer == InverterManufacturer.huawei) ...[
+          const SizedBox(height: 16),
+          TextFormField(
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+            controller: _port,
+            enabled: !busy,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: context.tr('Port')),
+            validator: (v) {
+              final n = int.tryParse(v ?? '');
+              return n != null && n > 0 && n <= 65535
+                  ? null
+                  : context.tr('Port: 1–65535');
+            },
+          ),
+          if (_huaweiMode != HuaweiConnectionMode.emma) ...[
+            const SizedBox(height: 16),
+            TextFormField(
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+              controller: _unit,
+              enabled: !busy,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: context.tr('Modbus-Geräteadresse'),
+              ),
+              validator: (v) {
+                final n = int.tryParse(v ?? '');
+                return n != null && n >= 0 && n <= 247
+                    ? null
+                    : context.tr('Geräteadresse: 0–247');
+              },
+            ),
+          ],
+        ],
+        const SizedBox(height: 20),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+          onPressed: busy ? null : _connect,
+          child: const AppText('Verbinden und speichern'),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -584,120 +671,7 @@ class _MonitorPageState extends State<_MonitorPage> {
                                     : 'IP-Adresse eingeben',
                               ),
                             ),
-                          if (_manual)
-                            Form(
-                              key: _form,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  AppText(
-                                    _manufacturer == InverterManufacturer.rct
-                                        ? 'RCT Power nutzt Port 8899. Die lokale IP steht im Router. Eine Freigabe in FusionSolar ist nicht nötig.'
-                                        : _huaweiMode ==
-                                              HuaweiConnectionMode.emma
-                                        ? 'Die IP-Adresse des EMMA steht in der Geräteliste Ihres Routers.'
-                                        : 'Verwenden Sie die IP des Dongles oder SUN2000 und die Modbus-ID des Wechselrichters.',
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Semantics(
-                                    label: context.tr(
-                                      _manufacturer ==
-                                                  InverterManufacturer.huawei &&
-                                              _huaweiMode ==
-                                                  HuaweiConnectionMode.emma
-                                          ? 'IP-Adresse von EMMA'
-                                          : 'IP-Adresse des Wechselrichters',
-                                    ),
-                                    child: TextFormField(
-                                      autovalidateMode: AutovalidateMode
-                                          .onUserInteractionIfError,
-                                      controller: _address,
-                                      enabled: !_monitor.busy,
-                                      autocorrect: false,
-                                      keyboardType: TextInputType.url,
-                                      textInputAction:
-                                          _manufacturer ==
-                                              InverterManufacturer.huawei
-                                          ? TextInputAction.next
-                                          : TextInputAction.done,
-                                      decoration: InputDecoration(
-                                        labelText: context.tr('IP-Adresse'),
-                                        errorMaxLines: 4,
-                                        hintText: context.tr(
-                                          'z. B. 192.168.1.25',
-                                        ),
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      validator: (value) =>
-                                          isLocalAddress(value?.trim() ?? '')
-                                          ? null
-                                          : context.tr(
-                                              'Bitte eine IP-Adresse im Heimnetz eingeben.',
-                                            ),
-                                      onFieldSubmitted:
-                                          _manufacturer ==
-                                              InverterManufacturer.huawei
-                                          ? null
-                                          : (_) => _connect(),
-                                    ),
-                                  ),
-                                  if (_manufacturer ==
-                                      InverterManufacturer.huawei) ...[
-                                    const SizedBox(height: 16),
-                                    TextFormField(
-                                      autovalidateMode: AutovalidateMode
-                                          .onUserInteractionIfError,
-                                      controller: _port,
-                                      enabled: !busy,
-                                      keyboardType: TextInputType.number,
-                                      decoration: InputDecoration(
-                                        labelText: context.tr('Port'),
-                                      ),
-                                      validator: (v) {
-                                        final n = int.tryParse(v ?? '');
-                                        return n != null && n > 0 && n <= 65535
-                                            ? null
-                                            : context.tr('Port: 1–65535');
-                                      },
-                                    ),
-                                    if (_huaweiMode !=
-                                        HuaweiConnectionMode.emma) ...[
-                                      const SizedBox(height: 16),
-                                      TextFormField(
-                                        autovalidateMode: AutovalidateMode
-                                            .onUserInteractionIfError,
-                                        controller: _unit,
-                                        enabled: !busy,
-                                        keyboardType: TextInputType.number,
-                                        decoration: InputDecoration(
-                                          labelText: context.tr(
-                                            'Modbus-Geräteadresse',
-                                          ),
-                                        ),
-                                        validator: (v) {
-                                          final n = int.tryParse(v ?? '');
-                                          return n != null && n >= 0 && n <= 247
-                                              ? null
-                                              : context.tr(
-                                                  'Geräteadresse: 0–247',
-                                                );
-                                        },
-                                      ),
-                                    ],
-                                  ],
-                                  const SizedBox(height: 20),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      minimumSize: const Size(0, 56),
-                                    ),
-                                    onPressed: busy ? null : _connect,
-                                    child: const AppText(
-                                      'Verbinden und speichern',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          if (_manual) _manualConnectionForm(context, busy),
                           if (!_monitor.searching && (busy || error != null))
                             Semantics(
                               key: _setupFeedback,
