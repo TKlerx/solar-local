@@ -70,7 +70,7 @@ jobs:
         run: python3 tool/check_android_notices.py build/app/outputs/flutter-apk/app-release.apk
       - name: Test APK signing with a disposable key
         run: python3 tool/check_android_signing.py build/app/outputs/flutter-apk/app-release.apk
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rct-monitor-android
           path: build/app/outputs/flutter-apk/app-release.apk
@@ -85,7 +85,7 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           python3 tool/check_dev_apk.py "$apk" "$GITHUB_RUN_NUMBER"
           python3 tool/check_android_notices.py "$apk"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         with:
           name: dev-validation
@@ -109,7 +109,7 @@ jobs:
             tool/sign_android.py
             tool/check_dev_apk.py
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dev-validation
           path: validation
@@ -168,7 +168,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: tool/sign_android.py
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rct-monitor-android
           path: validation
@@ -181,7 +181,7 @@ jobs:
         run: python3 tool/sign_android.py validation/app-release.apk solar-local.apk
       - name: Generate checksum
         run: sha256sum solar-local.apk > solar-local.apk.sha256
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: solar-local-signed
           path: |
