@@ -1,10 +1,35 @@
-# RCT Monitor
+# SolarLocal
 
-**[Solaranlage Dev für Android herunterladen](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk)** · [SHA-256](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk.sha256) · [Build und Commit](https://github.com/TKlerx/solar-local/releases/tag/dev-latest)
+**Deutsch** · [English](README.en.md)
 
-Die Entwicklungsversion mit violettem DEV-Symbol wird nach erfolgreicher Android-Prüfung auf `dev` aktualisiert. Sie ist keine stabile Version. Sie läuft neben Solaranlage und Preview mit eigenen Einstellungen und Daten. Zum Aktualisieren das neue Dev-APK über die vorhandene Dev-App installieren, nicht vorher deinstallieren. Die Links sind ab der ersten erfolgreichen Veröffentlichung verfügbar.
+[![Android](https://img.shields.io/badge/Android-176B47)](#android-installieren) [![Windows](https://img.shields.io/badge/Windows-1266AA)](#windows) [![Linux](https://img.shields.io/badge/Linux-394457)](#linux-cachyos)
 
-App für Android, Windows und Linux zur Überwachung einer RCT-Power- oder Huawei-Anlage im Heimnetz. **Solaranlage** zeigt die aktuelle PV-Erzeugung, Netzbezug oder Einspeisung, den Nettoverbrauch im Haus und den Ladezustand der Batterie. Bewegte Punkte zeigen die Richtung aktiver Energieflüsse. Bei einem Verbindungsfehler bleiben die letzten lokal gespeicherten Werte sichtbar und die Animation pausiert.
+SolarLocal zeigt auf Android, Windows und Linux, wie viel Strom deine Solaranlage erzeugt, wie viel du im Haus verbrauchst und ob du Strom einspeist oder beziehst. Die App liest die Werte direkt im Heimnetz aus und speichert den Verlauf lokal. Dafür brauchst du weder ein Konto noch einen Cloud-Dienst.
+
+## Android installieren
+
+- **Mit Einladung:** [Am internen Test bei Google Play teilnehmen](https://play.google.com/apps/internaltest/4700453730394020606). Öffne den Link mit dem freigeschalteten Google-Konto, bestätige die Teilnahme und installiere die App über Google Play. Der Link allein schaltet dein Konto nicht frei.
+- **Ohne Einladung:** [Solaranlage Dev als APK herunterladen](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk) · [SHA-256](https://github.com/TKlerx/solar-local/releases/download/dev-latest/solar-local-dev.apk.sha256) · [Build und Commit](https://github.com/TKlerx/solar-local/releases/tag/dev-latest)
+
+Die Entwicklungsversion mit violettem DEV-Symbol ist nicht stabil. Sie läuft neben der Play-Version und der Preview mit eigenen Einstellungen und Daten. Nach erfolgreicher Android-Prüfung auf `dev` wird die APK aktualisiert. Installiere sie für ein Update über die vorhandene Dev-App, ohne diese vorher zu deinstallieren.
+
+**Erst einmal umsehen?** Mit **Demo ansehen** kannst du den Energiefluss und den Batteriestand ohne Wechselrichter ausprobieren. Im Live-Betrieb zeigen bewegte Punkte die Flussrichtung. Bricht die Verbindung ab, pausiert die Animation und die letzten gespeicherten Werte bleiben sichtbar.
+
+| Energiefluss | Demo | Verlauf |
+| :---: | :---: | :---: |
+| ![Übersicht der Energieflüsse](docs/play/dashboard.png) | ![App im Demomodus](docs/play/demo.png) | ![Lokal gespeicherte Messwerte](docs/play/history.png) |
+
+Android-Aufnahmen mit simulierten Messwerten.
+
+## Kompatibilität
+
+| Wechselrichter | Lokale Verbindung | Bisher geprüft |
+| --- | --- | --- |
+| RCT Power Storage DC/AC und Power Inverter | TCP 8899 | Referenzsimulator, keine Freigabe je Modell und Firmware |
+| Huawei SUN2000 mit EMMA | Modbus TCP, meist Port 502 | EMMA-A02 mit zwei SUN2000 und SCharger an echter Hardware |
+| Huawei SUN2000 direkt oder über WLAN/FE Smart Dongle | Modbus TCP | Simulator, verfügbare Werte hängen von Modell, Firmware und Zähler ab |
+
+Huawei und Wallboxen werden experimentell unterstützt.
 
 ## Einrichten
 
