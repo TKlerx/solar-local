@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,21 +12,24 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]
 
 class AndroidRunnerTest(unittest.TestCase):
     def setUp(self):
-        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.dict(os.environ, ANDROID_AVD_HOME=str(home)))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        home = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        stack.enter_context(patch.dict(os.environ, ANDROID_AVD_HOME=str(home)))
         (home / "Test.ini").write_text(
             f"path={home}\ntarget=android-35\n", encoding="utf8"
         )
         (home / "config.ini").write_text("hw.ramSize=2048\nsdcard.path=private.img\n")
         (home / "userdata.img").touch()
-        self.process = self.enterContext(patch.object(runner, "process"))
+        self.process = stack.enter_context(patch.object(runner, "process"))
         child = self.process.return_value.__enter__.return_value
         child.poll.return_value = None
-        self.adb = self.enterContext(patch.object(runner.subprocess, "run"))
+        self.adb = stack.enter_context(patch.object(runner.subprocess, "run"))
         self.adb.return_value.returncode = 0
         self.adb.return_value.stdout = ""
-        self.enterContext(patch.object(runner, "wait_for_simulator"))
-        self.enterContext(patch.object(runner.shutil, "which", return_value="flutter"))
+        stack.enter_context(patch.object(runner, "wait_for_simulator"))
+        stack.enter_context(patch.object(runner, "socket"))
+        stack.enter_context(patch.object(runner.shutil, "which", return_value="flutter"))
         child.wait.return_value = 0
 
     def invoke(self, *args):

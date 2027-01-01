@@ -123,7 +123,7 @@ Für einen automatischen Lauf mit Python 3.10 oder neuer, Flutter, `adb`, `emula
 python validate.py partial android-e2e
 ```
 
-Das installierte AVD `SolarLocal_API_35` dient als Vorlage. Mit `--avd NAME` lässt sich eine andere Vorlage aus `emulator -list-avds` wählen. Der Test verwendet eine temporäre Instanz und beendet sie anschließend. `python validate.py quick` benötigt keinen Emulator. `python validate.py full --plan --json` zeigt die geplanten Schritte ohne Ausführung.
+Standardmäßig dient das alphabetisch erste installierte AVD als Vorlage. Mit `--avd NAME` lässt sich eine Vorlage aus `emulator -list-avds` wählen. Der Test verwendet eine temporäre Instanz und beendet sie anschließend. `python validate.py quick` benötigt keinen Emulator. `python validate.py full --plan --json` zeigt die geplanten Schritte ohne Ausführung.
 
 Unter Windows prüft `python tool/android_preflight.py` offline die Flutter-Versionsdatei im ersten Flutter-Verzeichnis im Suchpfad, JDK 21 unter `JAVA_HOME` und die Android-SDK-Dateien unter `ANDROID_HOME`. Fehlende Komponenten werden gemeinsam gemeldet (Exitcode 2). Die Dateiprüfung ersetzt keinen Build und prüft keine AVD.
 

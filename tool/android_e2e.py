@@ -174,6 +174,11 @@ def main():
 def exercise(device, name=None):
     adb = ["adb", "-s", device]
 
+    def require_ownership():
+        # A different emulator can reuse this serial while a phase runs.
+        if name is not None and not owns(device, name):
+            raise RuntimeError("Could not confirm temporary emulator identity")
+
     def app_installed():
         result = subprocess.run(
             [*adb, "shell", "pm", "list", "packages", APP_ID],
@@ -217,11 +222,13 @@ def exercise(device, name=None):
                     *options,
                     TEST,
                 ]
+                require_ownership()
                 with process(command, cwd=ROOT) as flutter:
                     if flutter.wait(timeout=900):
                         raise subprocess.CalledProcessError(flutter.returncode, command)
 
             run_phase()
+            require_ownership()
             subprocess.run(
                 [*adb, "shell", "am", "force-stop", APP_ID], check=True, timeout=15
             )

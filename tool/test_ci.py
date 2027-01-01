@@ -40,4 +40,11 @@ class RunnerTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # The CI entry point runs emulator ownership checks without starting an AVD.
+    import test_android_e2e
+
+    def load_tests(loader, tests, pattern):
+        tests.addTests(loader.loadTestsFromModule(test_android_e2e))
+        return tests
+
     unittest.main()
