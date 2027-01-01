@@ -1,15 +1,17 @@
 """Run the live monitoring test twice on a clean Android emulator."""
 
 import argparse
-from pathlib import Path
+import os
 import re
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
+import uuid
+from pathlib import Path
 
 from e2e_process import process
-
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = "de.klerx.solarlocal"
@@ -32,14 +34,145 @@ def wait_for_simulator(simulator):
     raise RuntimeError("The RCT reference simulator did not start on TCP port 8899.")
 
 
+def adb_output(serial, *args):
+    try:
+        result = subprocess.run(
+            ["adb", "-s", serial, *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except subprocess.TimeoutExpired:
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def owns(serial, name):
+    return adb_output(serial, "emu", "avd", "name").splitlines()[:1] == [name]
+
+
+def free_port():
+    for port in range(5584, 5553, -2):
+        try:
+            with socket.socket() as console, socket.socket() as bridge:
+                console.bind(("127.0.0.1", port))
+                bridge.bind(("127.0.0.1", port + 1))
+                return port
+        except OSError:
+            continue
+    raise RuntimeError("No free Android emulator port pair")
+
+
+def disposable(template):
+    # Copy hardware settings only, never userdata, snapshots or external disks.
+    home = Path(os.environ.get("ANDROID_USER_HOME", Path.home() / ".android"))
+    avds = Path(os.environ.get("ANDROID_AVD_HOME", home / "avd"))
+    if template is None:
+        names = sorted(f.stem for f in avds.glob("*.ini") if f.is_file())
+        if not names:
+            raise RuntimeError(
+                "No Android AVD found; create one before running this test."
+            )
+        template = names[0]
+    pointer = avds / (template + ".ini")
+    if not pointer.is_file():
+        raise RuntimeError(
+            f"Missing {template}; use emulator -list-avds and --avd NAME"
+        )
+    meta = dict(
+        line.split("=", 1)
+        for line in pointer.read_text(encoding="utf-8-sig").splitlines()
+        if "=" in line
+    )
+    config = (Path(meta["path"]) / "config.ini").read_text(encoding="utf-8-sig")
+    name = "solar_ci_" + uuid.uuid4().hex[:12]
+    with tempfile.TemporaryDirectory(prefix="solar-avd-") as tmp:
+        folder = Path(tmp) / (name + ".avd")
+        folder.mkdir()
+        settings = [
+            line
+            for line in config.splitlines()
+            if not line.partition("=")[0].strip().lower().endswith(".path")
+        ]
+        (folder / "config.ini").write_text("\n".join(settings) + "\n", encoding="utf-8")
+        (Path(tmp) / (name + ".ini")).write_text(
+            f"avd.ini.encoding=UTF-8\npath={folder}\ntarget={meta['target']}\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["adb", "start-server"], check=True, timeout=30)
+        port = free_port()
+        serial = f"emulator-{port}"
+        print(f"Starting temporary {name} from {template} on {serial}", flush=True)
+        with process(
+            [
+                "emulator",
+                "-avd",
+                name,
+                "-port",
+                str(port),
+                "-no-window",
+                "-no-audio",
+                "-no-snapshot",
+                "-read-only",
+                "-gpu",
+                "software",
+                "-no-boot-anim",
+            ],
+            env={**os.environ, "ANDROID_AVD_HOME": tmp},
+        ) as proc:
+            try:
+                deadline = time.monotonic() + 300
+                while time.monotonic() < deadline:
+                    if proc.poll() is not None:
+                        raise RuntimeError(
+                            f"Emulator exited before boot: {proc.returncode}"
+                        )
+                    if adb_output(
+                        serial, "shell", "getprop", "sys.boot_completed"
+                    ) == "1" and adb_output(
+                        serial, "shell", "pm", "path", "android"
+                    ).startswith("package:"):
+                        if not owns(serial, name):
+                            raise RuntimeError(
+                                "Could not confirm temporary emulator identity"
+                            )
+                        print("Temporary emulator ready", flush=True)
+                        return exercise(serial, name)
+                    time.sleep(2)
+                raise TimeoutError("Android did not boot in 300 seconds")
+            finally:
+                if proc.poll() is None and owns(serial, name):
+                    adb_output(serial, "emu", "kill")
+                    try:
+                        proc.wait(timeout=25)
+                    except subprocess.TimeoutExpired:
+                        pass  # process() terminates the owned process tree.
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("device", help="ID of a clean emulator, e.g. emulator-5554")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument(
+        "--avd", help="Template for a temporary emulator (default: first AVD by name)"
+    )
+    target.add_argument(
+        "device", nargs="?", help="Existing clean emulator, e.g. emulator-5554"
+    )
     args = parser.parse_args()
-    if not re.fullmatch(r"emulator-[0-9]+", args.device):
-        parser.error("Select an Android emulator for the integration test.")
+    if args.device is not None:
+        if not re.fullmatch(r"emulator-[0-9]+", args.device):
+            parser.error("Select an Android emulator for the integration test.")
+        return exercise(args.device)
+    if args.avd is not None and not re.fullmatch(
+        r"[A-Za-z0-9_][A-Za-z0-9_.-]*", args.avd
+    ):
+        parser.error("Supply a valid AVD name.")
+    return disposable(args.avd)
 
-    adb = ["adb", "-s", args.device]
+
+def exercise(device, name=None):
+    adb = ["adb", "-s", device]
 
     def app_installed():
         result = subprocess.run(
@@ -52,7 +185,7 @@ def main():
         return f"package:{APP_ID}" in result.stdout.splitlines()
 
     if app_installed():
-        parser.error("RCT Monitor is already installed. Use a disposable emulator.")
+        raise SystemExit("RCT Monitor is already installed. Use a disposable emulator.")
 
     with socket.socket() as port_check:
         port_check.bind(SIMULATOR_ADDRESS)
@@ -73,9 +206,17 @@ def main():
     ) as simulator:
         try:
             wait_for_simulator(simulator)
+
             def run_phase(*options):
-                command = [shutil.which("flutter") or "flutter", "test", "-d",
-                           args.device, "--no-uninstall", *options, TEST]
+                command = [
+                    shutil.which("flutter") or "flutter",
+                    "test",
+                    "-d",
+                    device,
+                    "--no-uninstall",
+                    *options,
+                    TEST,
+                ]
                 with process(command, cwd=ROOT) as flutter:
                     if flutter.wait(timeout=900):
                         raise subprocess.CalledProcessError(flutter.returncode, command)
@@ -86,9 +227,10 @@ def main():
             )
             run_phase("--dart-define=RCT_RESTORE_SETUP=true")
         finally:
-            subprocess.run([*adb, "wait-for-device"], check=True, timeout=30)
-            if app_installed():
-                subprocess.run([*adb, "uninstall", APP_ID], check=True, timeout=30)
+            if name is None:
+                subprocess.run([*adb, "wait-for-device"], check=True, timeout=30)
+                if app_installed():
+                    subprocess.run([*adb, "uninstall", APP_ID], check=True, timeout=30)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,114 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+    import android_e2e as runner
+
+
+class AndroidRunnerTest(unittest.TestCase):
+    def setUp(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, ANDROID_AVD_HOME=str(home)))
+        (home / "Test.ini").write_text(
+            f"path={home}\ntarget=android-35\n", encoding="utf8"
+        )
+        (home / "config.ini").write_text("hw.ramSize=2048\nsdcard.path=private.img\n")
+        (home / "userdata.img").touch()
+        self.process = self.enterContext(patch.object(runner, "process"))
+        child = self.process.return_value.__enter__.return_value
+        child.poll.return_value = None
+        self.adb = self.enterContext(patch.object(runner.subprocess, "run"))
+        self.adb.return_value.returncode = 0
+        self.adb.return_value.stdout = ""
+        self.enterContext(patch.object(runner, "wait_for_simulator"))
+        self.enterContext(patch.object(runner.shutil, "which", return_value="flutter"))
+        child.wait.return_value = 0
+
+    def invoke(self, *args):
+        with patch.object(sys, "argv", ["runner", *args]):
+            runner.main()
+
+    def test_existing_serial_runs_both_phases_without_stopping_device(self):
+        self.invoke("emulator-5554")
+        commands = [c.args[0] for c in self.process.call_args_list]
+        self.assertEqual([cmd[0] for cmd in commands], ["uvx", "flutter", "flutter"])
+        self.assertEqual(commands[1][3], "emulator-5554")
+        self.assertIn("--dart-define=RCT_RESTORE_SETUP=true", commands[2])
+        self.assertFalse(any("kill" in c.args[0] for c in self.adb.call_args_list))
+
+    def emulate(self, foreign=False):
+        self.killed = []
+
+        def respond(cmd, **kwargs):
+            result = self.adb.return_value
+            result.stdout = ""
+            if cmd[-1] == "sys.boot_completed":
+                result.stdout = "1"
+            elif cmd[-1] == "android":
+                result.stdout = "package:android"
+            elif cmd[-1] == "name":
+                launch = self.process.call_args_list[0]
+                self.tmp = Path(launch.kwargs["env"]["ANDROID_AVD_HOME"])
+                name = launch.args[0][2]
+                folder = self.tmp / (name + ".avd")
+                self.assertEqual(
+                    (folder / "config.ini").read_text(), "hw.ramSize=2048\n"
+                )
+                self.assertFalse((folder / "userdata.img").exists())
+                result.stdout = "other" if foreign else name + "\nOK"
+            elif cmd[-1] == "kill":
+                self.killed.append(cmd[2])
+            return result
+
+        self.adb.side_effect = respond
+
+    def test_default_is_disposable(self):
+        self.emulate()
+        self.invoke()
+        self.assertEqual(self.killed, [self.process.call_args_list[2].args[0][3]])
+        self.assertFalse(self.tmp.exists())
+
+    def test_failure_removes_owned_emulator(self):
+        self.emulate()
+        runner.wait_for_simulator.side_effect = RuntimeError("simulator failed")
+        with self.assertRaisesRegex(RuntimeError, "simulator failed"):
+            self.invoke("--avd", "Test")
+        self.assertEqual(len(self.killed), 1)
+        self.assertFalse(self.tmp.exists())
+
+    def test_foreign_emulator_is_not_used_or_killed(self):
+        self.emulate(foreign=True)
+        with self.assertRaisesRegex(RuntimeError, "identity"):
+            self.invoke()
+        self.assertEqual(self.process.call_count, 1)
+        self.assertEqual(self.killed, [])
+        self.assertFalse(self.tmp.exists())
+
+    def test_existing_installation_is_not_modified(self):
+        self.adb.return_value.stdout = "package:" + runner.APP_ID
+        with self.assertRaises(SystemExit):
+            self.invoke("emulator-5554")
+        self.process.assert_not_called()
+        self.assertEqual(self.adb.call_count, 1)
+
+    def test_serial_reassigned_before_cleanup(self):
+        self.emulate()
+
+        def replace_device(_):
+            self.emulate(foreign=True)
+            raise RuntimeError("lost device")
+
+        runner.wait_for_simulator.side_effect = replace_device
+        with self.assertRaisesRegex(RuntimeError, "lost device"):
+            self.invoke()
+        self.assertFalse(self.killed)
+        self.assertFalse(self.tmp.exists())
+        self.assertFalse(any("uninstall" in c.args[0] for c in self.adb.call_args_list))
+
+
+if __name__ == "__main__":
+    unittest.main()
