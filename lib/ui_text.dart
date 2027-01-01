@@ -87,6 +87,45 @@ const _english = {
   'Hintergrundmessung einrichten': 'Set up background sampling',
   'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.':
       'Solaranlage uses Android location access to read the Wi-Fi network name and access point identifier even when the app is closed or not in use. This lets the app save background readings only on your confirmed home Wi-Fi. Wi-Fi data stays on this device. The app does not read GPS coordinates.',
+  'Hilfe zur Hintergrundmessung': 'Background sampling help',
+  'Nötige Android-Freigaben für Standort und Akku':
+      'Required Android settings for location and battery',
+  'Wenn Android nachfragt, wähle zuerst „Genau“ und „Bei Nutzung der App“, danach „Immer zulassen“.':
+      'If Android asks, first choose “Precise” and “While using the app”, then “Allow all the time”.',
+  'Standort immer erlauben': 'Allow location all the time',
+  'Wähle bei der ersten Android-Abfrage „Genau“ und „Bei Nutzung der App“, danach „Immer zulassen“. Nachträglich findest du die Freigabe in den Android-Einstellungen der App unter Berechtigungen → Standort.':
+      'At Android’s first prompt, choose “Precise” and “While using the app”, then “Allow all the time”. You can change this later in the app’s Android settings under Permissions → Location.',
+  'Standort am Handy eingeschaltet lassen':
+      'Keep the phone’s location turned on',
+  'Ist der Standort für das ganze Handy ausgeschaltet, verrät Android der App den WLAN-Namen nicht. Dann fällt die Hintergrundmessung aus.':
+      'If location is turned off for the whole phone, Android withholds the Wi-Fi name from the app. Background sampling then skips its readings.',
+  'Akkunutzung nicht einschränken': 'Do not restrict battery use',
+  'Öffne in den Android-Einstellungen der App den Bereich Akku und wähle „Uneingeschränkt“. Mit „Optimiert“ kann Android Messungen stärker verzögern, mit „Eingeschränkt“ können sie ausfallen. Die Bezeichnungen unterscheiden sich je nach Hersteller.':
+      'In the app’s Android settings, open Battery and choose “Unrestricted”. With “Optimized”, Android may delay readings more. With “Restricted”, readings may be skipped. Names vary by manufacturer.',
+  'Warum der genaue Standort?': 'Why precise location?',
+  'Android gibt WLAN-Namen und Zugangspunktkennung nur mit dieser Freigabe heraus. Die App vergleicht beide mit deinem bestätigten Heim-WLAN, bevor sie den Wechselrichter abfragt. Sie ruft weder deine Position noch GPS-Koordinaten ab. Die WLAN-Daten bleiben auf diesem Gerät.':
+      'Android only reveals the Wi-Fi name and access point identifier with this permission. The app compares both with your confirmed home Wi-Fi before it contacts the inverter. It retrieves neither your position nor GPS coordinates. Wi-Fi data stays on this device.',
+  'Wann gemessen wird': 'When readings are taken',
+  'Android startet die Messung ungefähr alle 15 Minuten und kann sie verzögern. Die App muss dafür nicht geöffnet sein. Nach „Beenden erzwingen“ pausiert die Messung, bis du die App wieder öffnest.':
+      'Android starts a reading roughly every 15 minutes and may delay it. The app does not need to be open. After “Force stop”, sampling pauses until you open the app again.',
+  'Nur bei Mesh, Repeatern oder mehreren Zugangspunkten zu Hause nötig':
+      'Only needed for mesh, repeaters or several access points at home',
+  'Wann weitere Zugangspunkte hinzufügen?':
+      'When should I add more access points?',
+  'Nur nötig, wenn sich dein Handy zu Hause mit verschiedenen Zugangspunkten verbindet, etwa bei Mesh, Repeatern oder getrennten Kennungen für 2,4 und 5 GHz. Ohne Bestätigung fällt die Hintergrundmessung an diesem Zugangspunkt aus. Verbinde das Handy dort mit dem WLAN und tippe auf „Aktuellen Zugangspunkt hinzufügen“. Messungen werden dadurch nicht häufiger oder genauer. Füge nur Zugangspunkte deines eigenen Heimnetzes hinzu.':
+      'Only needed if your phone connects to different access points at home, such as mesh nodes, repeaters or separate identifiers for 2.4 and 5 GHz. Without confirmation, background sampling skips readings at that access point. Connect the phone to the Wi-Fi there and tap “Add current access point”. This does not make readings more frequent or more accurate. Only add access points of your own home network.',
+  'Standortfreigabe fehlt': 'Location access is missing',
+  'Die Hintergrundmessung braucht den genauen Standort mit „Immer zulassen“. Tippe für Hilfe.':
+      'Background sampling needs precise location set to “Allow all the time”. Tap for help.',
+  'Standort ist ausgeschaltet': 'Location is turned off',
+  'Android verrät der App den WLAN-Namen nicht. Die Hintergrundmessung fällt aus. Tippe für Hilfe.':
+      'Android withholds the Wi-Fi name from the app. Background sampling skips its readings. Tap for help.',
+  'Akkunutzung ist eingeschränkt': 'Battery use is restricted',
+  'Android kann Hintergrundmessungen verhindern. Tippe für Hilfe.':
+      'Android may prevent background readings. Tap for help.',
+  'Zugangspunkt nicht bestätigt': 'Access point not confirmed',
+  'Der WLAN-Name passt zu deinem Heim-WLAN, aber hier wird nicht im Hintergrund gemessen. Bist du zu Hause, füge diesen Zugangspunkt hinzu.':
+      'The Wi-Fi name matches your home Wi-Fi, but background sampling does not run here. If you are at home, add this access point.',
   'Datenschutzerklärung': 'Privacy policy',
   'Open-Source-Lizenzen': 'Open-source licenses',
   'Der Browser konnte nicht geöffnet werden.': 'Could not open the browser.',

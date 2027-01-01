@@ -39,7 +39,7 @@ The dashboard refreshes every 30 seconds by default while open. Moving dots show
 
 **History** shows locally recorded measurements, even offline. Export them as CSV for analysis or use the backup option in settings to restore readings and display preferences on another device. The app does not import earlier readings from the inverter’s logger.
 
-Optional Android background measurements run roughly every 15 minutes. Android may delay them. This feature needs precise location access set to **Allow all the time** so the app can check the Wi-Fi network and access point before connecting. It skips measurements if it cannot confirm the saved access point. See the [privacy policy](PRIVACY.md).
+Optional Android background measurements run roughly every 15 minutes. Android may delay them. This feature needs precise location access set to **Allow all the time** so the app can check the Wi-Fi network and access point before connecting. It skips measurements if it cannot confirm the saved access point. **Background sampling help** below the switch explains the required Android location and battery settings. The dashboard and settings warn you if access is missing or the phone uses an unconfirmed access point on your home Wi-Fi. See the [privacy policy](PRIVACY.md).
 
 ## Desktop and development
 
