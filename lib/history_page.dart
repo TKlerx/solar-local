@@ -10,6 +10,7 @@ import 'energy_reading.dart';
 import 'energy_series.dart';
 import 'home_button.dart';
 import 'live_details.dart';
+import 'period_energy.dart';
 
 enum _Period { today, yesterday, week, month, year, all, custom }
 
@@ -261,14 +262,24 @@ class _HistoryPageState extends State<HistoryPage> {
                   _plotData = _PlotData(samples, _series, day: day);
                 }
                 final plotData = _plotData!;
+                final totals = _period == _Period.today
+                    ? null
+                    : _PeriodTotals(totals: plotData.totals);
                 if (plotData.measured.isEmpty) {
-                  return const AppText('Keine Messwerte für diesen Zeitraum.');
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ?totals,
+                      const AppText('Keine Messwerte für diesen Zeitraum.'),
+                    ],
+                  );
                 }
                 final selected = _selection ?? plotData.measured.last.sample;
                 final colors = Theme.of(context).colorScheme;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    ?totals,
                     Semantics(
                       liveRegion: _selection != null,
                       child: Container(
@@ -541,6 +552,55 @@ class _TodayOverview extends StatelessWidget {
   }
 }
 
+class _PeriodTotals extends StatelessWidget {
+  const _PeriodTotals({required this.totals});
+
+  final List<(EnergyMeter, PeriodEnergy)> totals;
+
+  @override
+  Widget build(BuildContext context) {
+    if (totals.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      key: const ValueKey('period-totals'),
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppText('Summe im Zeitraum', style: theme.titleSmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 24,
+            runSpacing: 12,
+            children: [
+              for (final (meter, energy) in totals)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppText(meter.label),
+                    Text(
+                      '${context.number(energy.wattHours / 1000, decimals: 2)} kWh',
+                      style: theme.headlineSmall,
+                    ),
+                    Text(
+                      context.readingInterval(energy.from, energy.until),
+                      style: theme.bodySmall,
+                    ),
+                    if (!energy.complete)
+                      AppText(
+                        'Unvollständig: Zählerstände fehlen',
+                        style: theme.bodySmall,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlotData {
   _PlotData(this.samples, this.series, {this.day});
 
@@ -558,6 +618,27 @@ class _PlotData {
       series == EnergySeries.battery ||
       series == EnergySeries.batteryCharging ||
       series == EnergySeries.batteryDischarging;
+
+  late final totals = [
+    for (final meter in switch (series) {
+      EnergySeries.solar ||
+      EnergySeries.solarToday ||
+      EnergySeries.selfConsumption => const [EnergyMeter.solar],
+      EnergySeries.home ||
+      EnergySeries.homeToday ||
+      EnergySeries.selfSufficiency => const [EnergyMeter.home],
+      EnergySeries.grid ||
+      EnergySeries.gridImport ||
+      EnergySeries.gridExport ||
+      EnergySeries.gridImportToday ||
+      EnergySeries.gridExportToday => const [
+        EnergyMeter.gridImport,
+        EnergyMeter.gridExport,
+      ],
+      _ => const [EnergyMeter.batteryCharged, EnergyMeter.batteryDischarged],
+    })
+      if (periodEnergy(samples, meter) case final energy?) (meter, energy),
+  ];
 
   late final measured = [
     for (final sample in samples)
