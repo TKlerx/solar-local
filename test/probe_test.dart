@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rct_monitor/energy_reading.dart';
+import 'package:rct_monitor/energy_series.dart';
 import 'package:rct_monitor/rct_client.dart';
 
 List<int> hex(String value) => [
@@ -34,6 +35,48 @@ void main() {
     final restored = EnergyReading.fromJson(reading.toJson());
     expect(restored.firmwareVersion, 'TEST-FW');
     expect(restored.details['inverterTodayWh'], 2345);
+  });
+  // Risk: inverters report feed-in with a negative sign, which used to drop
+  // the counters and with them the self-consumption estimate.
+  for (final (sign, today, total) in [
+    ('negative', 'c4960000', 'c5b54000'),
+    ('positive', '44960000', '45b54000'),
+  ]) {
+    test('reads $sign feed-in counters as positive energy', () async {
+      final reading = await _energyFixture(
+        counters: {'3c87c4f5': today, '44d4c533': total},
+      );
+      expect(reading.details['gridExportTodayWh'], 1200);
+      expect(reading.details['gridExportTotalWh'], 5800);
+      final restored = EnergyReading.fromJson(reading.toJson());
+      expect(EnergySeries.gridExportToday.value(restored), 1.2);
+      expect(EnergySeries.selfConsumption.value(restored), 50);
+    });
+  }
+  test('keeps zero feed-in and rejects other negative counters', () async {
+    final reading = await _energyFixture(
+      counters: {
+        '3c87c4f5': '00000000',
+        '44d4c533': '7fc00000', // NaN
+        '2f3c1d7d': 'c5bea000',
+        '867def7d': 'c3e10000',
+        'eff4b537': 'c63b8000',
+        '62fbe7dc': 'c5dde000',
+        '2ae703f2': 'c5160000',
+      },
+    );
+    expect(reading.details['gridExportTodayWh'], 0);
+    for (final name in [
+      'gridExportTotalWh',
+      'homeTodayWh',
+      'gridImportTodayWh',
+      'homeTotalWh',
+      'gridImportTotalWh',
+      'solarInputATodayWh',
+      'solarTodayWh',
+    ]) {
+      expect(reading.details.containsKey(name), isFalse, reason: name);
+    }
   });
   test('reads import and charging alongside PV without netting them', () async {
     final reading = await _energyFixture(initial: _importCharging);
@@ -110,6 +153,7 @@ Future<EnergyReading> _energyFixture({
   bool missingSolarB = false,
   _Power? initial,
   _Power? afterGrid,
+  Map<String, String> counters = const {},
 }) async {
   const solarBResponse = '2b05080cb5d21b44e380001117';
   final exchanges = [
@@ -175,6 +219,8 @@ Future<EnergyReading> _energyFixture({
           power = afterGrid ?? power;
         } else if (power != null && request == '2b0104400f015b58b4') {
           socket.add(_powerReply('400f015b', power.battery));
+        } else if (counters[request.substring(6, 14)] case final payload?) {
+          socket.add(_powerReply(request.substring(6, 14), payload));
         } else {
           socket.add(hex(response));
         }

@@ -17,9 +17,6 @@ enum WallboxModel {
 
 const _timeout = Duration(seconds: 3);
 
-// 22 kW is nominal, not a meter limit. See docs/wallboxes.md.
-const _maxPowerWatts = 3 * 253 * 32;
-
 // API v2 uses V, A and W. The older /status API uses different scales.
 Future<WallboxReading> readGoe(String host, {int port = 80}) async {
   final client = HttpClient()
@@ -54,7 +51,7 @@ Future<WallboxReading> readGoe(String host, {int port = 80}) async {
       return v is num && v >= 0 && v <= max ? v.toDouble() : null;
     }
 
-    final watts = field(11, _maxPowerWatts);
+    final watts = field(11, maxWallboxWatts);
     if (watts == null) throw const FormatException('Invalid go-e power');
     return WallboxReading(
       watts: watts,
@@ -76,7 +73,7 @@ Future<WallboxReading> readKeba(String host, {int port = 502}) async {
   final reader = ModbusTcpReader(socket, 255, _timeout);
   try {
     final raw = (await reader.read(1020, 2)).getUint32(0);
-    if (raw > _maxPowerWatts * 1000) {
+    if (raw > maxWallboxWatts * 1000) {
       throw const FormatException('Invalid P30 power');
     }
     Future<double?> phase(int address, int scale, int max) async {

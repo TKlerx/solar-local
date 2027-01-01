@@ -11,3 +11,6 @@ key.properties
 *.keystore
 *.p12
 *.pfx
+
+# Local Codex attachments
+.codex-attachments/

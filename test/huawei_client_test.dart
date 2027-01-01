@@ -219,6 +219,21 @@ void main() {
     },
   );
 
+  // Registers hold 0.1 kW steps, so 22,080 W arrives as 221.
+  for (final (raw, watts) in [(221, 22100), (242, 24200), (243, null)]) {
+    test('wallbox power $raw reads as $watts W', () async {
+      final server = await ModbusServer.start(
+        (a, n) => [
+          for (final v in [2300, 2300, 2300, 320, 320, 320, raw]) ...u32(v),
+        ],
+      );
+      addTearDown(server.close);
+      final value = await readHuaweiWallbox('127.0.0.1', port: server.port);
+      expect(value.watts, watts);
+      expect(value.volts.first, 230);
+    });
+  }
+
   test('wallbox zero power remains distinct from an unknown reading', () async {
     var watts = 0;
     final server = await ModbusServer.start(

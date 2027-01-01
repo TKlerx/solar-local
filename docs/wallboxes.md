@@ -31,11 +31,13 @@ Prüfe Modell und Firmware (c-series ab 3.10.16, x-series ab 1.11) sowie die lok
 
 Die App liest mit FC03 jeweils zwei Register als U32 in Big-Endian-Reihenfolge mit 550 ms Abstand. Gesamtleistung in mW steht bei 1020, Spannungen in V bei 1040/1042/1044 und Ströme in mA bei 1008/1010/1012.[3]
 
-### Messgrenzen für go-e und KEBA
+### Messgrenzen
 
 Bei go-e bezeichnet `var = 22` die 22-kW-Variante mit 32 A. Für `nrg` nennt die API die Reihenfolge der Messwerte, aber keine Obergrenze von 22 kW.[2] Der KEBA Modbus TCP Programmers Guide V1.03 führt in Abschnitt 3.8 ebenfalls 32 A auf. Abschnitt 3.10 beschreibt Register 1020 als Wirkleistung in mW (UINT32), ohne eine 22-kW-Grenze festzulegen.[3]
 
 Bei 232 V je Phase, 32 A und Leistungsfaktor 1 ergeben sich dreiphasig 22 272 W. Die App akzeptiert deshalb auch Messwerte über der Nennleistung. Für die Plausibilitätsprüfung setzt sie 230 V plus 10 % an: 3 × 253 V × 32 A = 24 288 W. Das ist eine Annahme der App, keine Herstellergrenze. Gültig sind 0 bis einschließlich 24 288 W bei go-e bzw. 24 288 000 mW bei KEBA. Bei ungültiger Gesamtleistung verwirft die App die Messung, statt den Wert zu begrenzen oder als Null anzuzeigen.
+
+Für Huawei SCharger gilt direkt und über EMMA dieselbe Obergrenze. Die Leistung kommt dort in Schritten von 100 W, der höchste akzeptierte Wert ist daher 24 200 W. Darüber bleibt nur die Leistung unbekannt, die übrigen Messwerte bleiben erhalten.
 
 ## Wenn keine Messung kommt
 
