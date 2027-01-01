@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'modbus_tcp.dart';
 
+// 22 kW is nominal, not a meter limit. See docs/wallboxes.md.
+const maxWallboxWatts = 3 * 253 * 32;
+
 /// Huawei Northbound Modbus-TCP V1.0, direct charger interface, not EMMA.
 /// The charger must expose this interface; hardware compatibility is unverified.
 class WallboxReading {
@@ -45,7 +48,8 @@ Future<WallboxReading> readHuaweiWallbox(
       amps: List.unmodifiable([
         for (var offset = 12; offset < 24; offset += 4) value(offset, .1, 100),
       ]),
-      watts: value(24, 100, 22000), // 0.1 kW -> 100 W, not W or 0.1 W
+      // 0.1 kW -> 100 W, not W or 0.1 W
+      watts: value(24, 100, maxWallboxWatts.toDouble()),
     );
     if (result.watts == null &&
         result.volts.every((v) => v == null) &&

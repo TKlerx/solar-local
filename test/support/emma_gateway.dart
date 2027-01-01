@@ -13,6 +13,7 @@ Future<ModbusServer> startTestEmmaGateway({
   List<int>? Function()? cutoffReply,
   int? inverterSoc,
   int otherStatus = 0,
+  int wallboxPower = 110,
 }) async {
   // Synthetic inventory with a paginated EMMA reply, two inverters,
   // and a charger whose connector address differs from its enclosure.
@@ -58,7 +59,10 @@ Future<ModbusServer> startTestEmmaGateway({
       30500: _values([2280, 2290, 2300, 2000, 260]),
     },
     24: {
-      31006: _values([3, 1, 0, 2300, 2310, 2320, 160, 160, 160, 110, 2000]),
+      31006: _values([
+        ...[3, 1, 0, 2300, 2310, 2320, 160, 160, 160],
+        ...[wallboxPower, 2000],
+      ]),
     },
   };
   return ModbusServer.start(

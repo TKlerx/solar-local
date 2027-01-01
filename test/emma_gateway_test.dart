@@ -92,6 +92,22 @@ void main() {
     expect(server.requests, hasLength(4));
   });
 
+  // Risk: full load above the nominal 22 kW must not look like missing data.
+  // Registers hold 0.1 kW steps, so 22,080 W arrives as 221.
+  for (final (raw, watts) in [(221, 22100), (242, 24200), (243, null)]) {
+    test('EMMA charger power $raw reads as $watts W', () async {
+      final server = await startTestEmmaGateway(wallboxPower: raw);
+      addTearDown(server.close);
+      final reading = await readHuaweiEnergyFlow(
+        '127.0.0.1',
+        port: server.port,
+        mode: HuaweiConnectionMode.emma,
+      );
+      expect(reading.details['wallboxWatts'], watts);
+      expect(reading.details['wallboxVolts1'], 230);
+    });
+  }
+
   // This guards against mixing the selected inverter with total site output
   // and against reading the wallbox's output from the enclosure's unit.
   test(

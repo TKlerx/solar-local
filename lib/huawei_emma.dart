@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'modbus_tcp.dart';
+import 'wallbox_client.dart' show maxWallboxWatts;
 
 /// Site-wide values from a SmartHEMS gateway. The inverter's own values
 /// remain in the reading details, since a site may contain several inverters.
@@ -222,7 +223,9 @@ Future<void> _readWallbox(
   final status = _u32(output);
   if (status != null) details['wallboxStatus'] = status;
   final power = _u32(output, 36);
-  if (power != null && power <= 220) details['wallboxWatts'] = power * 100;
+  if (power != null && power * 100 <= maxWallboxWatts) {
+    details['wallboxWatts'] = power * 100;
+  }
   final energy = _u32(enclosure, 12) ?? _u32(output, 40);
   if (energy != null) details['wallboxTotalWh'] = energy;
   final temperature = _i32(enclosure, 16);
