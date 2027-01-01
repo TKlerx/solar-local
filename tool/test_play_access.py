@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import unittest
@@ -22,7 +23,30 @@ class PlayAccessTest(unittest.TestCase):
                 headers={'Authorization': 'Bearer test-only'})
             self.assertNotIn('test-only', output.getvalue())
             self.assertNotIn('private-response', output.getvalue())
+            self.log = output.getvalue()
             return code
+
+    def test_reports_all_groups_without_download_ids(self):
+        digest = bytes.fromhex(play_access.CERT)
+        apk = {'downloadId': 'private-response'}
+        for label, value in [('hex', digest.hex().upper()), ('colon-hex', digest.hex(':')),
+                             ('base64', base64.b64encode(digest).decode()),
+                             ('base64url', base64.urlsafe_b64encode(digest).decode().rstrip('='))]:
+            groups = [{'certificateSha256Hash': value, 'generatedStandaloneApks': [apk]},
+                      {'certificateSha256Hash': '00' * 32, 'generatedUniversalApk': apk},
+                      {'certificateSha256Hash': 'private-response', 'generatedSplitApks': [apk, apk]}]
+            self.assertEqual(self.run_check(200, json.dumps({'generatedApks': groups}).encode()), 0)
+            for text in ('groups=3', f'format={label}', play_access.CERT, '00' * 32,
+                         'standalone=1', 'universal=1', 'split=2', 'format=invalid'):
+                self.assertIn(text, self.log)
+
+    def test_distinguishes_empty_groups_missing_apks_and_wrong_signer(self):
+        for groups, reason in [([], 'groups=0'),
+                               ([{'certificateSha256Hash': play_access.CERT}], 'no APKs'),
+                               ([{'certificateSha256Hash': '11' * 32,
+                                  'generatedSplitApks': [{'variantId': 2}]}], 'no matching certificate')]:
+            self.assertEqual(self.run_check(200, json.dumps({'generatedApks': groups}).encode()), 1)
+            self.assertIn(reason, self.log)
 
     def test_requires_matching_certificate_and_apks(self):
         for cert, apks, expected in [(play_access.CERT, [{'variantId': 1}], 0),
