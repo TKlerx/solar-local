@@ -174,9 +174,19 @@ def main():
 def exercise(device, name=None):
     adb = ["adb", "-s", device]
 
+    def boot_id():
+        value = adb_output(device, "shell", "cat", "/proc/sys/kernel/random/boot_id")
+        try:
+            return uuid.UUID(value)
+        except ValueError as exc:
+            raise RuntimeError("Cannot verify emulator boot identity") from exc
+
     def require_ownership():
         # A different emulator can reuse this serial while a phase runs.
-        if name is not None and not owns(device, name):
+        if name is None:
+            if boot_id() != initial_boot:
+                raise RuntimeError("Explicit emulator boot identity changed")
+        elif not owns(device, name):
             raise RuntimeError("Could not confirm temporary emulator identity")
 
     def app_installed():
@@ -191,6 +201,8 @@ def exercise(device, name=None):
 
     if app_installed():
         raise SystemExit("RCT Monitor is already installed. Use a disposable emulator.")
+    initial_boot = boot_id() if name is None else None
+    installation_attempted = False
 
     # Keep cold-cache downloads and builds outside the listener readiness budget.
     simulator_args = ["--from", SIMULATOR, "rctclient", "simulator"]
@@ -220,8 +232,11 @@ def exercise(device, name=None):
     ) as simulator:
         try:
             wait_for_simulator(simulator)
+            if name is None and app_installed():
+                raise RuntimeError("App appeared during setup; leaving it untouched")
 
             def run_phase(*options):
+                nonlocal installation_attempted
                 command = [
                     shutil.which("flutter") or "flutter",
                     "test",
@@ -233,6 +248,7 @@ def exercise(device, name=None):
                 ]
                 require_ownership()
                 with process(command, cwd=ROOT) as flutter:
+                    installation_attempted = True
                     if flutter.wait(timeout=900):
                         raise subprocess.CalledProcessError(flutter.returncode, command)
 
@@ -243,9 +259,11 @@ def exercise(device, name=None):
             )
             run_phase("--dart-define=RCT_RESTORE_SETUP=true")
         finally:
-            if name is None:
+            if name is None and installation_attempted:
                 subprocess.run([*adb, "wait-for-device"], check=True, timeout=30)
+                require_ownership()
                 if app_installed():
+                    require_ownership()
                     subprocess.run([*adb, "uninstall", APP_ID], check=True, timeout=30)
 
 
