@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import ci
 import desktop_e2e
+import e2e_process
 import play_bundle
 
 
@@ -62,6 +63,55 @@ class PlayReleaseTest(unittest.TestCase):
 
 
 class RunnerTest(unittest.TestCase):
+    def test_windows_cleanup_only_targets_running_child_tree_on_failure(self):
+        for status in (None, 0):
+            with self.subTest(status=status), patch.object(e2e_process, "os") as host, \
+                    patch.object(subprocess, "Popen") as launch, patch.object(subprocess, "run") as kill:
+                host.name = "nt"
+                child = launch.return_value.__enter__.return_value
+                child.pid = 123
+                child.poll.return_value = status
+                with self.assertRaisesRegex(RuntimeError, "test failed"):
+                    with e2e_process.process(["simulator"]):
+                        raise RuntimeError("test failed")
+                if status is None:
+                    kill.assert_called_once()
+                    self.assertEqual(kill.call_args.args[0], ["taskkill", "/PID", "123", "/T", "/F"])
+                else:
+                    kill.assert_not_called()
+
+    def test_mutation_summary_requires_exact_count_no_timeouts_and_no_survivors(self):
+        with TemporaryDirectory() as directory, patch.object(ci, "ROOT", Path(directory)), \
+                patch.object(ci, "run") as run, patch("builtins.print"):
+            for folder in ("tool", "lib", "test", "licenses"):
+                (ci.ROOT / folder).mkdir()
+            for file in ("pubspec.yaml", "pubspec.lock"):
+                (ci.ROOT / file).touch()
+            source = ci.ROOT / "lib/local.dart"
+            source.write_text("original")
+            (ci.ROOT / "tool/mutation.xml").write_text(
+                '<plan><files><file>lib/local.dart</file></files><rules>'
+                '<literal id="sample" text="original"><mutation text="changed"/></literal>'
+                '</rules></plan>')
+            valid = "Total tests: 1\nTimeouts: 0\nUndetected Mutations: 0 (0.00%)"
+            def simulate_tool(*args, **kwargs):
+                if kwargs.get("capture"):
+                    target = kwargs["cwd"] / "lib/local.dart"
+                    self.assertFalse(target.samefile(source))
+                    target.write_text("changed")
+                    return valid
+
+            run.side_effect = simulate_tool
+            ci.mutations()
+            self.assertEqual(source.read_text(), "original")
+            run.side_effect = None
+            for report in ("", valid.replace("tests: 1", "tests: 10"),
+                           valid.replace("Timeouts: 0", "Timeouts: 1"),
+                           valid.replace("0 (0.00%)", "1 (100.00%)")):
+                with self.subTest(report=report), self.assertRaisesRegex(ValueError, "Expected 1 detected"):
+                    run.return_value = report
+                    ci.mutations()
+
     def test_scanner_failure_is_reported_and_remaining_audits_run(self):
         # A successful final audit must not mask a preceding CI failure.
         with (patch("sys.argv", ["ci.py", "--security"]),
