@@ -131,11 +131,12 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ci.ROOT))
     import test_android_e2e
     import test_android_preflight
+    import test_play_internal
 
     import test_validate
 
     def load_tests(loader, tests, pattern):
-        for module in (test_android_e2e, test_android_preflight, test_validate):
+        for module in (test_android_e2e, test_android_preflight, test_validate, test_play_internal):
             tests.addTests(loader.loadTestsFromModule(module))
         return tests
 
