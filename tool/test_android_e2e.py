@@ -45,6 +45,88 @@ class AndroidRunnerTest(unittest.TestCase):
         self.assertIn("--dart-define=RCT_RESTORE_SETUP=true", commands[2])
         self.assertFalse(any("kill" in c.args[0] for c in self.adb.call_args_list))
 
+    def explicit_run(self, event=None):
+        # A serial can point to another AVD after a disconnect. The replacement
+        # already has the app; the original starts empty.
+        identity = "Original"
+        installed = False
+        actions = []
+
+        def replace():
+            nonlocal identity, installed
+            identity = "Replacement"
+            installed = True
+
+        def ready(_):
+            nonlocal installed
+            if event == "startup-failure":
+                # An unrelated install on the same AVD, before Flutter ran.
+                installed = True
+                raise RuntimeError("simulator failed")
+            if event in ("startup", "replacement-failure"):
+                replace()
+                if event == "replacement-failure":
+                    raise RuntimeError("simulator failed")
+
+        def launch(command, **kwargs):
+            nonlocal installed
+            if command[0] == "flutter":
+                actions.append((identity, "flutter"))
+                installed = True
+            return self.process.return_value
+
+        def respond(command, **kwargs):
+            if command[-1] == "wait-for-device" and event == "cleanup":
+                replace()
+            output = ""
+            if command[-3:] == ["emu", "avd", "name"]:
+                output = identity + "\nOK\n"
+            elif command[-1] == "/proc/sys/kernel/random/boot_id":
+                prefix = "11111111" if identity == "Original" else "22222222"
+                output = f"{prefix}-1111-4111-8111-111111111111\n"
+            elif "packages" in command and installed:
+                output = f"package:{runner.APP_ID}\n"
+            for action in ("force-stop", "uninstall", "kill"):
+                if action in command:
+                    actions.append((identity, action))
+            return runner.subprocess.CompletedProcess(command, 0, stdout=output)
+
+        runner.wait_for_simulator.side_effect = ready
+        self.adb.side_effect = respond
+        self.process.side_effect = launch
+        error = None
+        try:
+            self.invoke("emulator-5554")
+        except RuntimeError as exc:
+            error = exc
+        return actions, error
+
+    def test_explicit_startup_failure_never_uninstalls_unrelated_app(self):
+        actions, error = self.explicit_run("startup-failure")
+        self.assertEqual(str(error), "simulator failed")
+        self.assertEqual(actions, [])
+
+    def test_explicit_startup_failure_spares_replacement_install(self):
+        actions, error = self.explicit_run("replacement-failure")
+        self.assertEqual(str(error), "simulator failed")
+        self.assertEqual(actions, [])
+
+    def test_explicit_reassignment_during_startup_blocks_all_mutations(self):
+        actions, error = self.explicit_run("startup")
+        self.assertEqual(actions, [])
+        self.assertIsNotNone(error)
+
+    def test_explicit_reassignment_during_cleanup_spares_replacement(self):
+        actions, _ = self.explicit_run("cleanup")
+        self.assertEqual(actions, [("Original", "flutter"), ("Original", "force-stop"),
+                                   ("Original", "flutter")])
+
+    def test_explicit_stable_device_removes_test_install_only(self):
+        actions, error = self.explicit_run()
+        self.assertIsNone(error)
+        self.assertEqual(actions, [("Original", "flutter"), ("Original", "force-stop"),
+                                   ("Original", "flutter"), ("Original", "uninstall")])
+
     def test_dependency_failure_stops_before_simulator_and_flutter(self):
         def fail_setup(command, **kwargs):
             if command[0] == "uvx":
