@@ -40,9 +40,24 @@ class AndroidRunnerTest(unittest.TestCase):
         self.invoke("emulator-5554")
         commands = [c.args[0] for c in self.process.call_args_list]
         self.assertEqual([cmd[0] for cmd in commands], ["uvx", "flutter", "flutter"])
+        self.assertIn("--offline", commands[0])
         self.assertEqual(commands[1][3], "emulator-5554")
         self.assertIn("--dart-define=RCT_RESTORE_SETUP=true", commands[2])
         self.assertFalse(any("kill" in c.args[0] for c in self.adb.call_args_list))
+
+    def test_dependency_failure_stops_before_simulator_and_flutter(self):
+        def fail_setup(command, **kwargs):
+            if command[0] == "uvx":
+                self.assertIn(runner.SIMULATOR, command)
+                self.assertTrue(kwargs["check"])
+                self.assertGreater(kwargs["timeout"], 60)
+                raise runner.subprocess.CalledProcessError(1, command)
+            return self.adb.return_value
+
+        self.adb.side_effect = fail_setup
+        with self.assertRaises(runner.subprocess.CalledProcessError):
+            self.invoke("emulator-5554")
+        self.process.assert_not_called()
 
     def emulate(self, foreign=False):
         self.killed = []

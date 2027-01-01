@@ -192,16 +192,25 @@ def exercise(device, name=None):
     if app_installed():
         raise SystemExit("RCT Monitor is already installed. Use a disposable emulator.")
 
+    # Keep cold-cache downloads and builds outside the listener readiness budget.
+    simulator_args = ["--from", SIMULATOR, "rctclient", "simulator"]
+    print("Preparing pinned RCT simulator dependencies", flush=True)
+    subprocess.run(
+        ["uvx", *simulator_args, "--help"],
+        cwd=ROOT,
+        check=True,
+        timeout=300,
+        stdout=subprocess.DEVNULL,
+    )
+
     with socket.socket() as port_check:
         port_check.bind(SIMULATOR_ADDRESS)
 
     with process(
         [
             "uvx",
-            "--from",
-            SIMULATOR,
-            "rctclient",
-            "simulator",
+            "--offline",
+            *simulator_args,
             "--host",
             SIMULATOR_ADDRESS[0],
             "--port",
