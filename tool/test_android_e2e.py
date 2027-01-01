@@ -95,6 +95,60 @@ class AndroidRunnerTest(unittest.TestCase):
         self.process.assert_not_called()
         self.assertEqual(self.adb.call_count, 1)
 
+    def assert_replacement_untouched(self, boundary):
+        self.emulate()
+        respond = self.adb.side_effect
+        replaced = False
+        actions = []
+
+        def reassign():
+            nonlocal replaced
+            replaced = True
+
+        def adb(command, **kwargs):
+            result = respond(command, **kwargs)
+            if replaced and command[-1] == "name":
+                result.stdout = "other\nOK"
+            for action in ("force-stop", "uninstall", "kill"):
+                if action in command:
+                    if replaced:
+                        actions.append(action)
+                    if action == "force-stop" and boundary == "after-stop":
+                        reassign()
+            return result
+
+        def launch(command, **kwargs):
+            if command[0] == "flutter" and replaced:
+                actions.append("flutter")
+            return self.process.return_value
+
+        self.adb.side_effect = adb
+        self.process.side_effect = launch
+        if boundary == "startup":
+            runner.wait_for_simulator.side_effect = lambda _: reassign()
+        elif boundary == "after-setup":
+            child = self.process.return_value.__enter__.return_value
+            child.wait.side_effect = lambda **kwargs: reassign() or 0
+
+        error = None
+        try:
+            self.invoke()
+        except RuntimeError as exc:
+            error = exc
+        self.assertTrue(replaced, "Did not reach the reassignment boundary")
+        self.assertEqual(actions, [], "Commands sent to the replacement emulator")
+        self.assertIsNotNone(error, "Lost ownership must fail the run")
+        self.assertFalse(self.tmp.exists())
+
+    def test_reassignment_during_simulator_start_blocks_setup(self):
+        self.assert_replacement_untouched("startup")
+
+    def test_reassignment_after_setup_blocks_force_stop(self):
+        self.assert_replacement_untouched("after-setup")
+
+    def test_reassignment_after_force_stop_blocks_restore(self):
+        self.assert_replacement_untouched("after-stop")
+
     def test_serial_reassigned_before_cleanup(self):
         self.emulate()
 
