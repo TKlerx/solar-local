@@ -46,7 +46,10 @@ def wait_for_reading(app, database, after, phase):
             raise RuntimeError(f"Solaranlage exited with code {app.returncode}")
         if database.exists():
             state = "waiting for samples table"
-            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+            # Even a SELECT can require SQLite to roll back an interrupted write.
+            # Allow recovery, but never create the app's database or edit its rows.
+            with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as db:
+                db.execute("PRAGMA query_only=ON")
                 # The file can appear before the app commits its initial schema.
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'samples'").fetchone():
                     row = db.execute(
