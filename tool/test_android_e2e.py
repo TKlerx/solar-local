@@ -26,7 +26,7 @@ class AndroidRunnerTest(unittest.TestCase):
         child.poll.return_value = None
         self.adb = stack.enter_context(patch.object(runner.subprocess, "run"))
         self.adb.return_value.returncode = 0
-        self.adb.return_value.stdout = ""
+        self.adb.return_value.stdout = "11111111-1111-4111-8111-111111111111\n"
         stack.enter_context(patch.object(runner, "wait_for_simulator"))
         stack.enter_context(patch.object(runner, "socket"))
         stack.enter_context(patch.object(runner.shutil, "which", return_value="flutter"))
@@ -59,10 +59,15 @@ class AndroidRunnerTest(unittest.TestCase):
 
         def ready(_):
             nonlocal installed
+            if event == "external-install":
+                installed = True
             if event == "startup-failure":
                 # An unrelated install on the same AVD, before Flutter ran.
                 installed = True
                 raise RuntimeError("simulator failed")
+            if event == "empty-replacement":
+                replace()
+                installed = False
             if event in ("startup", "replacement-failure"):
                 replace()
                 if event == "replacement-failure":
@@ -84,6 +89,8 @@ class AndroidRunnerTest(unittest.TestCase):
             elif command[-1] == "/proc/sys/kernel/random/boot_id":
                 prefix = "11111111" if identity == "Original" else "22222222"
                 output = f"{prefix}-1111-4111-8111-111111111111\n"
+                if event == "unknown":
+                    output = ""
             elif "packages" in command and installed:
                 output = f"package:{runner.APP_ID}\n"
             for action in ("force-stop", "uninstall", "kill"):
@@ -97,9 +104,20 @@ class AndroidRunnerTest(unittest.TestCase):
         error = None
         try:
             self.invoke("emulator-5554")
-        except RuntimeError as exc:
+        except (RuntimeError, SystemExit) as exc:
             error = exc
         return actions, error
+
+    def test_explicit_unknown_boot_identity_blocks_launch(self):
+        actions, error = self.explicit_run("unknown")
+        self.assertEqual(actions, [])
+        self.assertIsNotNone(error)
+        self.process.assert_not_called()
+
+    def test_explicit_app_appearing_during_setup_is_preserved(self):
+        actions, error = self.explicit_run("external-install")
+        self.assertEqual(actions, [])
+        self.assertIsNotNone(error)
 
     def test_explicit_startup_failure_never_uninstalls_unrelated_app(self):
         actions, error = self.explicit_run("startup-failure")
@@ -113,6 +131,11 @@ class AndroidRunnerTest(unittest.TestCase):
 
     def test_explicit_reassignment_during_startup_blocks_all_mutations(self):
         actions, error = self.explicit_run("startup")
+        self.assertEqual(actions, [])
+        self.assertIsNotNone(error)
+
+    def test_explicit_empty_replacement_is_not_a_valid_target(self):
+        actions, error = self.explicit_run("empty-replacement")
         self.assertEqual(actions, [])
         self.assertIsNotNone(error)
 

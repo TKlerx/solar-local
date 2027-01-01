@@ -40,11 +40,18 @@ class RunnerTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    # The CI entry point runs emulator ownership checks without starting an AVD.
+    # Include the local CLI and offline SDK fixtures in hosted CI as well.
+    import sys
+
+    sys.path.insert(0, str(ci.ROOT))
     import test_android_e2e
+    import test_android_preflight
+
+    import test_validate
 
     def load_tests(loader, tests, pattern):
-        tests.addTests(loader.loadTestsFromModule(test_android_e2e))
+        for module in (test_android_e2e, test_android_preflight, test_validate):
+            tests.addTests(loader.loadTestsFromModule(module))
         return tests
 
     unittest.main()
