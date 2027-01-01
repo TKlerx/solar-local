@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rct_monitor/app_settings.dart';
+import 'package:rct_monitor/background_help.dart';
 import 'package:rct_monitor/dashboard_widgets.dart';
 import 'package:rct_monitor/diagnostic_log.dart';
 import 'package:rct_monitor/energy_archive.dart';
@@ -248,7 +249,13 @@ void main() {
     );
     final toggle = find.widgetWithText(SwitchListTile, 'Im Hintergrund messen');
     final confirm = find.widgetWithText(TextButton, 'Bestätigen');
-    expect(find.text('Datenschutzerklärung'), findsOneWidget);
+    final privacy = find.text('Datenschutzerklärung');
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(privacy, 200, scrollable: list);
+    expect(privacy, findsOneWidget);
+    await tester.scrollUntilVisible(toggle, -200, scrollable: list);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
@@ -284,6 +291,7 @@ void main() {
     expect(monitor.homeWifi, {wifi});
     current = mesh;
     final add = find.text('Aktuellen Zugangspunkt hinzufügen');
+    expect(find.textContaining('Nur bei Mesh, Repeatern'), findsOneWidget);
     await tester.tap(add);
     await tester.pumpAndSettle();
     await tester.tap(confirm);
@@ -318,6 +326,102 @@ void main() {
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     expect(monitor.homeWifi, isEmpty);
   });
+
+  // Risk: without reachable instructions users leave Android's location or
+  // battery limits in place, and long help text may overflow or stay German.
+  testWidgets('background help is reachable before sampling is enabled', (
+    tester,
+  ) async {
+    prepare(tester, width: 320, scale: 2);
+    SharedPreferences.setMockInitialValues({
+      'inverter': ['192.168.10.8', energy.serial],
+    });
+    final monitor = Monitor((_) async => energy);
+    final settings = AppSettings();
+    addTearDown(monitor.dispose);
+    addTearDown(settings.dispose);
+    await monitor.restoreSetup();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SettingsPage(
+          settings: settings,
+          monitor: monitor,
+          archive: _SettingsArchive(),
+          requestWifiAccess: () async => false,
+        ),
+      ),
+    );
+    await tester.tap(
+      find.widgetWithText(SwitchListTile, 'Im Hintergrund messen'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('danach „Immer zulassen“'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(monitor.backgroundSampling, isFalse);
+
+    final help = find.text('Hilfe zur Hintergrundmessung');
+    await tester.ensureVisible(help);
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+    expect(find.byType(BackgroundHelpPage), findsOneWidget);
+    expect(find.text('Standort immer erlauben'), findsOneWidget);
+  });
+
+  testWidgets('background help is translated and opens Android settings', (
+    tester,
+  ) async {
+    prepare(tester, width: 320, scale: 2);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: BackgroundHelpPage(
+          openSettings: () async {
+            opened++;
+            return true;
+          },
+        ),
+      ),
+    );
+    for (final text in [
+      'choose “Precise” and “While using the app”',
+      'If location is turned off for the whole phone',
+      'choose “Unrestricted”',
+      'neither your position nor GPS coordinates',
+      'skips readings at that access point',
+      'roughly every 15 minutes',
+    ]) {
+      await tester.scrollUntilVisible(find.textContaining(text), 200);
+    }
+    final button = find.text('Android settings');
+    await tester.scrollUntilVisible(button, 200);
+    await tester.tap(button);
+    expect(opened, 1);
+  });
+
+  testWidgets('renders the background help preview', (tester) async {
+    prepare(tester);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('preview'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('de'),
+          supportedLocales: const [Locale('de'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const BackgroundHelpPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await preview(tester, 'background-help');
+  }, skip: !const bool.fromEnvironment('UPDATE_PREVIEWS'));
 
   setUpAll(() async {
     const root = String.fromEnvironment('PREVIEW_FLUTTER_ROOT');

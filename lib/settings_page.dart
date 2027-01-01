@@ -9,6 +9,7 @@ import 'ui_text.dart';
 
 import 'app_settings.dart';
 import 'archive_documents.dart';
+import 'background_help.dart';
 import 'background_sampling.dart';
 import 'demo_page.dart';
 import 'diagnostic_log.dart';
@@ -103,8 +104,18 @@ class _SettingsPageState extends State<SettingsPage> {
       } else if (enabled) {
         if (!await _confirm(
           'Hintergrundmessung einrichten',
-          const AppText(
-            'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.',
+          const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppText(
+                'Solaranlage verwendet den Android-Standortzugriff, um WLAN-Namen und Zugangspunktkennung zu lesen, auch wenn die App geschlossen ist oder nicht verwendet wird. So speichert die App Hintergrundmesswerte nur im bestätigten Heim-WLAN. Die WLAN-Daten bleiben auf diesem Gerät. Die App liest keine GPS-Koordinaten.',
+              ),
+              SizedBox(height: 12),
+              AppText(
+                'Wenn Android nachfragt, wähle zuerst „Genau“ und „Bei Nutzung der App“, danach „Immer zulassen“.',
+              ),
+            ],
           ),
         )) {
           return;
@@ -185,6 +196,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
+            scrollable: true,
             title: AppText(title),
             content: content,
             actions: [
@@ -465,19 +477,38 @@ class _SettingsPageState extends State<SettingsPage> {
                                       enabled,
                                     ),
                             ),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.help_outline),
+                              title: const AppText(
+                                'Hilfe zur Hintergrundmessung',
+                              ),
+                              subtitle: const AppText(
+                                'Nötige Android-Freigaben für Standort und Akku',
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const BackgroundHelpPage(),
+                                ),
+                              ),
+                            ),
                             if (monitor.backgroundSampling)
-                              TextButton.icon(
-                                icon: const Icon(Icons.add),
-                                label: const AppText(
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.add),
+                                title: const AppText(
                                   'Aktuellen Zugangspunkt hinzufügen',
                                 ),
-                                onPressed:
-                                    _confirmingWifi ||
-                                        monitor.searching ||
-                                        monitor.busy
-                                    ? null
-                                    : () =>
-                                          _setBackgroundSampling(monitor, true),
+                                subtitle: const AppText(
+                                  'Nur bei Mesh, Repeatern oder mehreren Zugangspunkten zu Hause nötig',
+                                ),
+                                enabled:
+                                    !_confirmingWifi &&
+                                    !monitor.searching &&
+                                    !monitor.busy,
+                                onTap: () =>
+                                    _setBackgroundSampling(monitor, true),
                               ),
                           ],
                           if (monitor.profiles.isNotEmpty)
