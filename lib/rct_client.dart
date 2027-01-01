@@ -74,7 +74,11 @@ Future<EnergyReading> readEnergyFlow(String host, {int port = 8899}) async {
       ('gridImportTotalWh', 0x62fbe7dc),
       ('gridExportTotalWh', 0x44d4c533),
     ]) {
-      final value = await reader.optionalNonnegative(oid);
+      // Feed-in counters are signed like grid power (negative is export), see
+      // docs/rct-protocol.md. Every other counter must not be negative.
+      final value = name.startsWith('gridExport')
+          ? (await reader.optionalFloat(oid))?.abs()
+          : await reader.optionalNonnegative(oid);
       if (value != null) details[name] = value;
     }
     final inverterTemperature = await reader.optionalFloat(0xf79d41d9);

@@ -20,6 +20,10 @@ Die Android-App fragt Tages- und Gesamtzähler in Wh und Temperatur-, Strom- und
 
 Der Referenzsimulator prüft den TCP-Austausch.
 
+### Vorzeichen der Einspeisezähler
+
+evcc kehrt das Vorzeichen von `energy.e_grid_feed_total` (`0x44D4C533`) um, bevor es die Einspeisung ausgibt. Die Home-Assistant-Integration für RCT Power bietet für denselben Zähler zusätzlich den Absolutwert an. Beides spricht für negative Werte bei Einspeisung, passend zur Netzleistung. Für den Tageszähler `energy.e_grid_feed_day` (`0x3C87C4F5`) ist dasselbe Vorzeichen eine Annahme ohne direkten Beleg. Die App speichert bei beiden Zählern den Betrag und akzeptiert damit beide Vorzeichen. Bei Erzeugung, Bezug und Verbrauch bleiben negative Zählerstände unbekannt. Der Abgleich mit einem Gerät steht aus. [evcc](https://github.com/evcc-io/evcc/blob/087c2eb3331d716ebfc9ada05a5001e1a1913148/meter/rct.go) · [Home-Assistant-Integration](https://github.com/weltenwort/home-assistant-rct-power-integration/blob/main/custom_components/rct_power/lib/entities.py)
+
 Unter „Technische Messwerte“ stehen Leistung, Spannung sowie Tages- und Gesamtzähler je PV-Eingang. Auch die AC-Energiezähler des Wechselrichters und die Netzfrequenz werden direkt gelesen. Die AC-Zähler sind eigene Messgrößen. Für die gesamte PV-Erzeugung werden die beiden DC-Eingangszähler addiert, sobald beide gültig sind. Gerätename und Version der Steuerungssoftware stehen bei gültiger Antwort in der Verbindungsdiagnose. Die Autarkie- und Eigenverbrauchsquoten im Live-Bereich bleiben als Schätzungen aus den Tageszählern gekennzeichnet. [Objektregister](https://github.com/svalouch/python-rctclient/blob/636aabf077998f2e79f120acba3fcca160ff2026/src/rctclient/registry.py) · [Zuordnung zur RCT-App](https://github.com/svalouch/python-rctclient/blob/636aabf077998f2e79f120acba3fcca160ff2026/docs/inverter_app_mapping.rst)
 
 ## Netzbezug und Batterieladung in der Live-Ansicht (#20)
