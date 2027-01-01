@@ -1,9 +1,44 @@
+from contextlib import closing
+from pathlib import Path
+import sqlite3
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import ci
+import desktop_e2e
 import play_bundle
+
+
+class DesktopObserverTest(unittest.TestCase):
+    def test_interrupted_writer_does_not_break_restart_observation(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory).resolve() / "test.sqlite"
+            # Spill dirty pages, then stop the writer before commit, as on restart.
+            subprocess.run([sys.executable, "-c", """
+import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute('PRAGMA journal_mode=DELETE')
+db.execute('CREATE TABLE samples(serial, observed_ms, reading)')
+db.execute("INSERT INTO samples VALUES ('SITE-TEST', 1, '{}')")
+db.commit()
+db.execute('PRAGMA cache_size=2')
+db.execute("INSERT INTO samples VALUES ('SITE-TEST', 3, zeroblob(100000))")
+os._exit(0)
+""", str(path)], check=True)
+
+            def commit_fresh_sample(_):
+                with closing(sqlite3.connect(path)) as writer:
+                    writer.execute("INSERT INTO samples VALUES ('SITE-TEST', 2, '{\"solar\":1200}')")
+                    writer.commit()
+
+            app = Mock()
+            app.poll.side_effect = [None, None]
+            with patch.object(desktop_e2e, 'sleep', commit_fresh_sample):
+                result = desktop_e2e.wait_for_reading(app, path, 1, 'restart')
+            self.assertEqual(result, (2, {'solar': 1200}))
 
 
 class PlayReleaseTest(unittest.TestCase):
