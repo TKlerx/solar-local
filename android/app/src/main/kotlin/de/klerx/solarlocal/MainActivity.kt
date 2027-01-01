@@ -1,11 +1,15 @@
 package de.klerx.solarlocal
 
+import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,6 +39,24 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "localAddress" -> result.success(localAddress())
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rct_monitor/background")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "limits" -> result.success(
+                        mapOf(
+                            "preciseLocation" to (
+                                checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+                                    PackageManager.PERMISSION_GRANTED
+                            ),
+                            "batteryRestricted" to (
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                                    getSystemService(ActivityManager::class.java).isBackgroundRestricted
+                            ),
+                        ),
+                    )
                     else -> result.notImplemented()
                 }
             }

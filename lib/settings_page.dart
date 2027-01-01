@@ -11,6 +11,7 @@ import 'app_settings.dart';
 import 'archive_documents.dart';
 import 'background_help.dart';
 import 'background_sampling.dart';
+import 'background_warning.dart';
 import 'demo_page.dart';
 import 'diagnostic_log.dart';
 import 'energy_archive.dart';
@@ -31,6 +32,7 @@ class SettingsPage extends StatefulWidget {
     this.wallbox,
     this.requestWifiAccess = requestBackgroundWifiAccess,
     this.readWifi = currentHomeWifi,
+    this.readBackground = readBackgroundState,
   });
 
   final AppSettings settings;
@@ -39,6 +41,7 @@ class SettingsPage extends StatefulWidget {
   final WallboxMonitor? wallbox;
   final Future<bool> Function() requestWifiAccess;
   final Future<HomeWifi?> Function() readWifi;
+  final BackgroundStateReader readBackground;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -476,6 +479,16 @@ class _SettingsPageState extends State<SettingsPage> {
                                       monitor,
                                       enabled,
                                     ),
+                            ),
+                            BackgroundWarning(
+                              monitor: monitor,
+                              readState: widget.readBackground,
+                              onAddAccessPoint:
+                                  _confirmingWifi ||
+                                      monitor.searching ||
+                                      monitor.busy
+                                  ? null
+                                  : () => _setBackgroundSampling(monitor, true),
                             ),
                             ListTile(
                               contentPadding: EdgeInsets.zero,

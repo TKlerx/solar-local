@@ -10,6 +10,7 @@ import 'ui_text.dart';
 
 import 'app_settings.dart';
 import 'background_sampling.dart';
+import 'background_warning.dart';
 import 'dashboard_widgets.dart';
 import 'inverter_connection.dart';
 import 'huawei_client.dart';
@@ -62,6 +63,7 @@ class RctMonitorApp extends StatelessWidget {
     this.readNeighbors,
     this.archive,
     this.settings,
+    this.readBackground = readBackgroundState,
   });
 
   final InverterReader read;
@@ -72,6 +74,7 @@ class RctMonitorApp extends StatelessWidget {
   final EndpointNeighborReader? readNeighbors;
   final EnergyArchive? archive;
   final AppSettings? settings;
+  final BackgroundStateReader readBackground;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +107,7 @@ class RctMonitorApp extends StatelessWidget {
       readNeighbors: readNeighbors,
       archive: archive,
       settings: settings,
+      readBackground: readBackground,
     ),
   );
 }
@@ -155,6 +159,7 @@ class _MonitorPage extends StatefulWidget {
     this.readNeighbors,
     this.archive,
     this.settings,
+    required this.readBackground,
   });
 
   final InverterReader read;
@@ -165,6 +170,7 @@ class _MonitorPage extends StatefulWidget {
   final EndpointNeighborReader? readNeighbors;
   final EnergyArchive? archive;
   final AppSettings? settings;
+  final BackgroundStateReader readBackground;
 
   @override
   State<_MonitorPage> createState() => _MonitorPageState();
@@ -276,6 +282,18 @@ class _MonitorPageState extends State<_MonitorPage> {
     if (_timer?.isActive ?? false) _startTimer();
     await Future.wait([_monitor.refresh(), _wallbox.refresh()]);
   }
+
+  void _openSettings(AppSettings settings) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SettingsPage(
+        settings: settings,
+        archive: widget.archive,
+        monitor: _monitor,
+        wallbox: _wallbox,
+        readBackground: widget.readBackground,
+      ),
+    ),
+  );
 
   void _openWallbox() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -520,16 +538,7 @@ class _MonitorPageState extends State<_MonitorPage> {
             IconButton(
               tooltip: context.tr('Einstellungen'),
               icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => SettingsPage(
-                    settings: settings,
-                    archive: widget.archive,
-                    monitor: _monitor,
-                    wallbox: _wallbox,
-                  ),
-                ),
-              ),
+              onPressed: () => _openSettings(settings),
             ),
         ],
       ),
@@ -730,6 +739,14 @@ class _MonitorPageState extends State<_MonitorPage> {
                               ),
                             ),
                           ],
+                          BackgroundWarning(
+                            monitor: _monitor,
+                            readState: widget.readBackground,
+                            onAddAccessPoint: switch (widget.settings) {
+                              final settings? => () => _openSettings(settings),
+                              null => null,
+                            },
+                          ),
                           const SizedBox(height: 16),
                           AppText('Energiefluss', style: text.titleLarge),
                           const SizedBox(height: 12),
