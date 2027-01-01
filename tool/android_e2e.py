@@ -199,9 +199,10 @@ def exercise(device, name=None):
         )
         return f"package:{APP_ID}" in result.stdout.splitlines()
 
+    initial_boot = boot_id() if name is None else None
     if app_installed():
         raise SystemExit("RCT Monitor is already installed. Use a disposable emulator.")
-    initial_boot = boot_id() if name is None else None
+    require_ownership()
     installation_attempted = False
 
     # Keep cold-cache downloads and builds outside the listener readiness budget.

@@ -81,6 +81,9 @@ class AndroidRunnerTest(unittest.TestCase):
             return self.process.return_value
 
         def respond(command, **kwargs):
+            nonlocal identity
+            if event == "first-query" and "packages" in command:
+                identity = "Replacement"
             if command[-1] == "wait-for-device" and event == "cleanup":
                 replace()
             output = ""
@@ -133,6 +136,12 @@ class AndroidRunnerTest(unittest.TestCase):
         actions, error = self.explicit_run("startup")
         self.assertEqual(actions, [])
         self.assertIsNotNone(error)
+
+    def test_explicit_replacement_during_first_package_query_is_rejected(self):
+        actions, error = self.explicit_run("first-query")
+        self.assertEqual(actions, [])
+        self.assertIsNotNone(error)
+        self.process.assert_not_called()
 
     def test_explicit_empty_replacement_is_not_a_valid_target(self):
         actions, error = self.explicit_run("empty-replacement")
@@ -213,11 +222,18 @@ class AndroidRunnerTest(unittest.TestCase):
         self.assertFalse(self.tmp.exists())
 
     def test_existing_installation_is_not_modified(self):
-        self.adb.return_value.stdout = "package:" + runner.APP_ID
+        def installed(command, **kwargs):
+            output = "11111111-1111-4111-8111-111111111111\n"
+            if "packages" in command:
+                output = "package:" + runner.APP_ID
+            return runner.subprocess.CompletedProcess(command, 0, stdout=output)
+
+        self.adb.side_effect = installed
         with self.assertRaises(SystemExit):
             self.invoke("emulator-5554")
         self.process.assert_not_called()
-        self.assertEqual(self.adb.call_count, 1)
+        self.assertEqual(self.adb.call_count, 2)
+        self.assertIn("packages", self.adb.call_args.args[0])
 
     def assert_replacement_untouched(self, boundary):
         self.emulate()
