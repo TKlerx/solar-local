@@ -61,30 +61,34 @@ def main():
     code = next_code(int(version[2]), args.last_code)
     run("flutter", "pub", "get", "--enforce-lockfile")
     run("flutter", "build", "appbundle", "--release", f"--build-number={code}")
-    run("java", "-jar", tool, "validate", f"--bundle={AAB}", capture=True)
+    verify(AAB, tool, version[1], code, args.upload_sha256)
+
+
+def verify(bundle, tool, version_name, code, upload_sha256):
+    run("java", "-jar", tool, "validate", f"--bundle={bundle}", capture=True)
     manifest = ET.fromstring(run("java", "-jar", tool, "dump", "manifest",
-                                 f"--bundle={AAB}", capture=True))
+                                 f"--bundle={bundle}", capture=True))
     if (manifest.get("package") != "de.klerx.solarlocal"
             or manifest.get(ANDROID + "versionCode") != str(code)
-            or manifest.get(ANDROID + "versionName") != version[1]
+            or manifest.get(ANDROID + "versionName") != version_name
             or manifest.find("application").get(ANDROID + "debuggable") == "true"):
         raise SystemExit("Unexpected application ID, version or debuggable build")
     target = manifest.find("uses-sdk").get(ANDROID + "targetSdkVersion")
     if int(target) < 36:
         raise SystemExit("Play releases require target SDK 36 or newer")
     bundle_config = run("java", "-jar", tool, "dump", "config",
-                        f"--bundle={AAB}", capture=True)
+                        f"--bundle={bundle}", capture=True)
     if "PAGE_ALIGNMENT_16K" not in bundle_config:
         raise SystemExit("Expected 16 KB page alignment for uncompressed native libraries")
-    result = run("jarsigner", "-J-Duser.language=en", "-verify", AAB, capture=True)
+    result = run("jarsigner", "-J-Duser.language=en", "-verify", bundle, capture=True)
     if "jar verified." not in result or "unsigned entries" in result:
         raise SystemExit("Bundle signature verification failed")
     certificate = run("keytool", "-J-Duser.language=en", "-printcert", "-jarfile",
-                      AAB, capture=True)
-    fingerprint = check_certificate(certificate, args.upload_sha256)
-    run(sys.executable, "tool/check_android_notices.py", AAB)
-    print(f"Version {version[1]} ({code}) · Upload certificate SHA256: {fingerprint}")
-    print(AAB)
+                      bundle, capture=True)
+    fingerprint = check_certificate(certificate, upload_sha256)
+    run(sys.executable, "tool/check_android_notices.py", bundle)
+    print(f"Version {version_name} ({code}) · Upload certificate SHA256: {fingerprint}")
+    print(bundle)
 
 
 if __name__ == "__main__":
