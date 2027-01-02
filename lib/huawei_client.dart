@@ -9,6 +9,11 @@ import 'modbus_tcp.dart';
 
 const _timeout = Duration(seconds: 3);
 
+/// A readable model identifier that does not match the selected endpoint.
+class UnsupportedHuaweiModel extends FormatException {
+  const UnsupportedHuaweiModel() : super('Unsupported Huawei model');
+}
+
 Future<({String serial, String model, HuaweiConnectionMode mode})>
 readHuaweiIdentity(
   String host, {
@@ -24,7 +29,7 @@ readHuaweiIdentity(
       _ when unitId == 0 && model.startsWith('SmartHEMS') =>
         HuaweiConnectionMode.emma,
       _ when model.startsWith('SUN2000') => HuaweiConnectionMode.direct,
-      _ => throw const FormatException('Unknown Huawei device'),
+      _ => throw const UnsupportedHuaweiModel(),
     };
     final serial = _text(await reader.read(30015, 10));
     return (serial: serial, model: model, mode: mode);
@@ -54,7 +59,7 @@ Future<EnergyReading> readHuaweiEnergyFlow(
     if (mode == HuaweiConnectionMode.emma) return await _readSite(reader);
     final model = _text(await reader.read(30000, 15));
     if (!model.startsWith('SUN2000')) {
-      throw const FormatException('Not a SUN2000 inverter');
+      throw const UnsupportedHuaweiModel();
     }
     final serial = _text(await reader.read(30015, 10));
     final ac = _signed32(await reader.read(32080, 2));
@@ -126,7 +131,7 @@ Future<EnergyReading> readHuaweiEnergyFlow(
 Future<EnergyReading> _readSite(ModbusTcpReader reader) async {
   final model = _text(await reader.read(30000, 15, targetUnit: 0));
   if (!model.startsWith('SmartHEMS')) {
-    throw const FormatException('Not a Huawei EMMA gateway');
+    throw const UnsupportedHuaweiModel();
   }
   final serial = _text(await reader.read(30015, 10, targetUnit: 0));
   final ac = _signed32(await reader.read(30364, 2, targetUnit: 0));

@@ -151,6 +151,7 @@ class DashboardSummary extends StatelessWidget {
     final theme = Theme.of(context);
     final data = reading?.details;
     final siteAc = data?['siteInverterTodayWh'];
+    final sitePv = data?['solarTodayWh'];
     String value(num? number, String unit, {int decimals = 2, num scale = 1}) =>
         number == null
         ? '—'
@@ -171,7 +172,7 @@ class DashboardSummary extends StatelessWidget {
         EnergyAccent.battery,
       ),
       (
-        siteAc == null ? 'AC-Ertrag heute' : 'AC-Ausgang heute',
+        siteAc == null ? 'AC-Ertrag heute' : 'Wechselrichterertrag heute',
         value(
           siteAc ?? data?['inverterTodayWh'],
           'kWh',
@@ -213,7 +214,15 @@ class DashboardSummary extends StatelessWidget {
             EnergyAccent.grid,
           ),
         ])
-          (label, value(data?[key], 'kWh', scale: .001), icon, series, accent),
+          (
+            siteAc != null && series == EnergySeries.solarToday
+                ? 'EMMA-PV-Ertrag heute'
+                : label,
+            value(data?[key], 'kWh', scale: .001),
+            icon,
+            series,
+            accent,
+          ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -267,10 +276,12 @@ class DashboardSummary extends StatelessWidget {
             );
           },
         ),
-        if (siteAc != null && showSiteTotals) ...[
+        if (siteAc != null && sitePv != null && showSiteTotals) ...[
           const SizedBox(height: 8),
           AppText(
-            'Der AC-Ausgang kann auch Batteriestrom enthalten. Der Verbrauch kommt direkt vom EMMA-Tageszähler.',
+            siteAc > sitePv && data?['batteryDischargedTodayWh'] == 0
+                ? 'EMMA meldet heute keine Batterieentladung. Die beiden Ertragszähler erklären die Differenz nicht und zeigen keinen Wirkungsgrad.'
+                : 'EMMA zählt Wechselrichter- und PV-Ertrag getrennt. Ihr Verhältnis ist kein Wirkungsgrad.',
             style: theme.textTheme.bodySmall,
           ),
         ],

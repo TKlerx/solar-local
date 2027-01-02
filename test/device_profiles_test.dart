@@ -4,17 +4,104 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rct_monitor/endpoint_neighbors.dart';
 import 'package:rct_monitor/energy_reading.dart';
+import 'package:rct_monitor/huawei_client.dart';
 import 'package:rct_monitor/inverter_connection.dart';
+import 'package:rct_monitor/modbus_tcp.dart';
 import 'package:rct_monitor/monitor.dart';
 import 'package:rct_monitor/wallbox_client.dart';
 import 'package:rct_monitor/wallbox_monitor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/modbus_server.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // Risks: migration or profile switching silently selects the wrong protocol;
   // failed reads must preserve the previous device and last successful sample.
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final selected in [
+    HuaweiConnectionMode.direct,
+    HuaweiConnectionMode.emma,
+  ]) {
+    test('Unsupported model for $selected is not a malformed reply', () async {
+      final server = await ModbusServer.start(
+        (_, _) => textRegisters('OTHER', 15),
+      );
+      addTearDown(server.close);
+      final monitor = Monitor(
+        (_) async => throw StateError('Unexpected RCT read'),
+        huaweiRead:
+            (
+              _, {
+              port = 502,
+              unitId = 1,
+              mode = HuaweiConnectionMode.automatic,
+            }) => readHuaweiEnergyFlow(
+              '127.0.0.1',
+              port: server.port,
+              unitId: unitId,
+              mode: mode,
+            ),
+      );
+      addTearDown(monitor.dispose);
+      await monitor.restoreSetup();
+      expect(
+        await monitor.connect(
+          '192.168.10.3',
+          connection: InverterConnection.huawei(huaweiMode: selected),
+        ),
+        isFalse,
+      );
+      expect(monitor.error, contains('nicht unterstützt'));
+      expect(monitor.profiles, isEmpty);
+    });
+  }
+
+  for (final (failure, hint) in <(Exception, String)>[
+    for (final code in [113, 10065])
+      (
+        SocketException('private', osError: OSError('private', code)),
+        'nicht erreichbar',
+      ),
+    for (final code in [110, 10060])
+      (
+        SocketException('private', osError: OSError('private', code)),
+        'Zeitüberschreitung beim Verbindungsaufbau',
+      ),
+    (
+      const SocketException('private', osError: OSError('private', 10061)),
+      'FusionSolar',
+    ),
+    (TimeoutException('private'), 'Modbus-Antwort'),
+    (const FormatException('private'), 'Ungültige Modbus-Antwort'),
+    (const ModbusReadException(2), 'Modbus-Fehler 2'),
+  ]) {
+    test('Huawei diagnosis: $failure -> $hint', () async {
+      final monitor = Monitor(
+        (_) async => throw StateError('Unexpected RCT read'),
+        huaweiRead:
+            (
+              _, {
+              port = 502,
+              unitId = 1,
+              mode = HuaweiConnectionMode.automatic,
+            }) async => throw failure,
+      );
+      addTearDown(monitor.dispose);
+      await monitor.restoreSetup();
+      expect(
+        await monitor.connect(
+          '192.168.10.3',
+          connection: const InverterConnection.huawei(),
+        ),
+        isFalse,
+      );
+      expect(monitor.error, contains(hint));
+      expect(monitor.error, isNot(contains('private')));
+      expect(monitor.profiles, isEmpty);
+    });
+  }
 
   // A refused Huawei port should guide the user to the device setting
   // and must not save an unverified profile.
