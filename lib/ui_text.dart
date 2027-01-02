@@ -77,6 +77,12 @@ class AppText extends StatelessWidget {
 }
 
 const _english = {
+  'Summe im Zeitraum': 'Total for this period',
+  'PV-Erzeugung': 'Solar generation',
+  'Stromverbrauch': 'Electricity use',
+  'Batterie geladen': 'Battery energy charged',
+  'Batterie entladen': 'Battery energy discharged',
+  'Unvollständig: Zählerstände fehlen': 'Incomplete: meter readings missing',
   'Messlücken': 'Measurement gaps',
   'Zeiten zwischen aufgezeichneten Messungen':
       'Intervals between recorded readings',

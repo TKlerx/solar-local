@@ -37,7 +37,7 @@ The dashboard refreshes every 30 seconds by default while open. Moving dots show
 
 ## History and privacy
 
-**History** shows locally recorded measurements, even offline. Export them as CSV for analysis or use the backup option in settings to restore readings and display preferences on another device. The app does not import earlier readings from the inverter’s logger.
+**History** shows locally recorded measurements, even offline. It also shows kWh totals for the week, month, year and other periods. Export them as CSV for analysis or use the backup option in settings to restore readings and display preferences on another device. The app does not import earlier readings from the inverter’s logger.
 
 Optional Android background measurements run roughly every 15 minutes. Android may delay them. This feature needs precise location access set to **Allow all the time** so the app can check the Wi-Fi network and access point before connecting. It skips measurements if it cannot confirm the saved access point. See the [privacy policy](PRIVACY.md).
 
