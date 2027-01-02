@@ -1,6 +1,6 @@
 # 012 – Messgrenzen und Energiekennzahlen
 
-Grundlage: [Spec](spec.md), Planung #52, Implementierungsbasis 9714a98 (#56). Lokale Berechnung ohne zusätzliche Geräteabfragen, persistierte Felder oder Änderung alter Archive.
+Grundlage: [Spec](spec.md), Planung #52, Implementierung #57 auf #56. Bestehende Archive bleiben lesbar. Automatikprofile speichern die erkannte EMMA-Messgrenze je Gerät. Bei expliziter EMMA darf die Anlagenleistung im Archiv ausdrücklich null sein, wenn Detailmessungen vorliegen.
 
 ## Vertrag
 
@@ -10,5 +10,7 @@ Grundlage: [Spec](spec.md), Planung #52, Implementierungsbasis 9714a98 (#56). Lo
 - Bei identifizierter EMMA bleiben fehlende Anlagenwerte unbekannt. Gerätewerte sind weiterhin in den Details verfügbar. Direktverbindung und die bereits saldierte Hauslast einschließlich Wallbox bleiben unverändert.
 
 ## Prüfung
+
+Tageszähler bei Abfragen über Mitternacht auslassen. In begrenzten Zeiträumen den Messpunkt des Diagramms verwenden, niemals den Live-Wert eines anderen Tages. In allen Ansichten eine Nachkommastelle für Quoten. Den Ausfall der Gateway-Erkennung mit Register 37100 (offline und Modbus 0x02) über Neustart und Wechsel zum Direktmodus prüfen.
 
 Synthetische Messungen, echte Lese-Einstiegspunkte gegen lokale Simulatoren, vorhandene Archiv- und Widget-Tests. Bestehende RCT-Vorzeichentests bleiben erhalten. Keine ungeprüfte Übernahme neuer Register. Keine Rückrechnung aus Portaldaten.
