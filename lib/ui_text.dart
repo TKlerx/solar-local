@@ -110,6 +110,9 @@ const _english = {
   'Energiefluss': 'Energy flow',
   'Bis zum nächsten Abruf': 'Until next refresh',
   'Gerätekennung': 'Device ID',
+  'Gerät': 'Device',
+  'EMMA-Anlage': 'EMMA site',
+  'EMMA-Kennung': 'EMMA ID',
   'Eingang': 'Input',
   'Ausgang': 'Output',
   'Über Huawei EMMA verbunden': 'Connected via Huawei EMMA',
@@ -153,8 +156,14 @@ const _english = {
   'PV-Leistung des Wechselrichters': 'Inverter PV power',
   'Batterieleistung des Wechselrichters': 'Inverter battery power',
   'Ladezustand am Wechselrichter': 'Inverter battery state of charge',
-  'EMMA-Zählerstand Haus (kleiner als Tageswert)':
-      'EMMA household counter (lower than today’s reading)',
+  'EMMA-Zählerstand Haus (widersprüchlich)':
+      'EMMA household counter (inconsistent)',
+  'Zählerstand Haus (widersprüchlich)': 'Household counter (inconsistent)',
+  'Zählerstand': 'Counter reading',
+  'Zählerdifferenz': 'Counter change',
+  'Zählerdifferenz nicht verfügbar': 'Counter change unavailable',
+  'Anlagen- und Gerätezähler können zu unterschiedlichen Zeitpunkten beginnen. Die Zählerstände sind keine Summen aus dem lokalen Archiv.':
+      'Site and device counters can start on different dates. These readings are not totals calculated from the local archive.',
   'Netzspannung': 'Grid voltage',
   'Netzstrom': 'Grid current',
   'Wechselrichter': 'Inverter',

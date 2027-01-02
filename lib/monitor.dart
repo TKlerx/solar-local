@@ -681,14 +681,19 @@ class Monitor extends ChangeNotifier {
         if (_disposed) return false;
       }
       final sample = (energy: result, time: observed);
-      reading = sample;
       _readInSession = true;
       error = null;
       searchMessage = null;
       try {
-        await archive?.record(sample, background: beforeBackgroundRead != null);
+        reading =
+            await archive?.record(
+              sample,
+              background: beforeBackgroundRead != null,
+            ) ??
+            EnergyArchive.checkHouseholdTotal(sample);
         archiveError = null;
       } on Exception {
+        reading = EnergyArchive.checkHouseholdTotal(sample);
         archiveError =
             'Der Messwert konnte nicht im Archiv gespeichert werden.';
       }

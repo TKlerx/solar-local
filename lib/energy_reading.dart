@@ -2,6 +2,8 @@ class EnergyReading {
   const EnergyReading({
     required this.serial,
     required this.inverterAcWatts,
+    this.siteSerial,
+    this.inverterSerials = const {},
     this.deviceName,
     this.firmwareVersion,
     this.solarWatts,
@@ -15,6 +17,10 @@ class EnergyReading {
   });
 
   final String serial;
+
+  /// Automatic EMMA only: the gateway, distinct from the profile inverter.
+  final String? siteSerial;
+  final Map<String, String> inverterSerials;
   final String? deviceName;
   final String? firmwareVersion;
 
@@ -36,6 +42,31 @@ class EnergyReading {
   final int? batteryCount;
   final Map<String, num> details;
 
+  // Older automatic samples have only site or separated inverter details.
+  bool get isEmmaSite =>
+      deviceName == 'Huawei EMMA' ||
+      siteSerial != null ||
+      details['emmaIdentified'] == 1 ||
+      details.containsKey('emmaReportedHomeTotalWh') ||
+      details.containsKey('siteInverterWatts') ||
+      details.containsKey('siteInverterTodayWh') ||
+      details.containsKey('siteInverterTotalWh') ||
+      details.containsKey('inverterSolarWatts') ||
+      details.containsKey('inverterBatteryWatts') ||
+      details.containsKey('inverterBatteryCharge') ||
+      details.containsKey('solarTotalWh');
+
+  /// Local comparison key for site counters, never a diagnostic label.
+  String? get counterSource {
+    if (isEmmaSite) {
+      final gateway = deviceName == 'Huawei EMMA' ? serial : siteSerial;
+      return gateway == null || gateway.trim().isEmpty ? null : 'emma:$gateway';
+    }
+    // A SUN2000 alone does not establish a household or battery counter.
+    if (deviceName?.startsWith('SUN2000') == true) return null;
+    return 'rct:$serial';
+  }
+
   bool get atDischargeLimit {
     final limit = details['batteryCutoffPercent'];
     final charge = batteryCharge;
@@ -49,6 +80,8 @@ class EnergyReading {
 
   Map<String, Object?> toJson() => {
     'serial': serial,
+    'siteSerial': ?siteSerial,
+    if (inverterSerials.isNotEmpty) 'inverterSerials': inverterSerials,
     'deviceName': deviceName,
     'firmwareVersion': firmwareVersion,
     'inverter': inverterAcWatts,
@@ -82,6 +115,11 @@ class EnergyReading {
     }
 
     final serial = json['serial'];
+    final units = json['inverterSerials'] ?? const <String, String>{};
+    if (units is! Map<String, dynamic> ||
+        units.values.any((id) => id is! String || id.trim().isEmpty)) {
+      throw const FormatException('Ungültige Gerätekennung.');
+    }
     final inverter = number('inverter');
     final details = json['details'];
     if (serial is! String ||
@@ -102,6 +140,8 @@ class EnergyReading {
     }
     return EnergyReading(
       serial: serial,
+      siteSerial: text('siteSerial'),
+      inverterSerials: Map<String, String>.unmodifiable(units),
       deviceName: text('deviceName'),
       firmwareVersion: text('firmwareVersion'),
       inverterAcWatts: inverter,

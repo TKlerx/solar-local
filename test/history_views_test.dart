@@ -11,6 +11,141 @@ import 'package:rct_monitor/live_details.dart';
 
 void main() {
   testWidgets(
+    'EMMA history separates inverter IDs even when the last poll misses one',
+    (tester) async {
+      final today = DateUtils.dateOnly(DateTime.now());
+      final samples = [
+        for (var i = 0; i < 3; i++)
+          (
+            time: today.add(Duration(minutes: i * 5)),
+            energy: EnergyReading(
+              serial: 'SITE',
+              deviceName: 'Huawei EMMA',
+              inverterSerials: const {'3': 'SUN-A', '8': 'SUN-B'},
+              inverterAcWatts: null,
+              details: {
+                if (i < 2) 'emmaInverter3TotalWh': 1000 + i * 250,
+                'emmaInverter8TotalWh': 9000 + i * 500,
+                'siteInverterTotalWh': 30000,
+              },
+            ),
+          ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HistoryPage(archive: _ExampleArchive(samples), serial: 'SITE'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final (id, value, delta) in [
+        (3, '1.25', '0.25'),
+        (8, '10.00', '0.50'),
+      ]) {
+        await tester.tap(find.text('More readings'));
+        await tester.pumpAndSettle();
+        final item = find.text('Total inverter output · ID $id');
+        expect(item, findsOneWidget);
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+        expect(item, findsOneWidget);
+        expect(find.text('$value kWh'), findsOneWidget);
+        expect(find.text('Counter change: $delta kWh'), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('stored household history breaks at reset and resumes', (
+    tester,
+  ) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final samples = [
+      for (final (index, counter) in [100, 102, 1, 4].indexed)
+        (
+          time: today.add(Duration(minutes: 600 + index * 5)),
+          energy: EnergyReading(
+            serial: 'TEST',
+            siteSerial: 'SITE',
+            deviceName: 'SUN2000',
+            inverterAcWatts: 0,
+            details: {
+              'homeTotalWh': counter * 1000,
+              'homeTodayWh': 500,
+              'gridImportTotalWh': 5000,
+              'gridExportTotalWh': 6000,
+              'solarTotalWh': 7000,
+              'siteInverterTotalWh': 8000,
+              'inverterTotalWh': 9000,
+            },
+          ),
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HistoryPage(archive: _ExampleArchive(samples), serial: 'TEST'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (label, value) in const [
+      ('Total grid import', '5.00 kWh'),
+      ('Total grid export', '6.00 kWh'),
+      ('Total PV yield', '7.00 kWh'),
+      ('Total site AC yield', '8.00 kWh'),
+      ('Total inverter output', '9.00 kWh'),
+      ('Total household energy', '4.00 kWh'),
+    ]) {
+      await tester.tap(find.text('More readings'));
+      await tester.pumpAndSettle();
+      final item = find.text(label);
+      expect(item, findsOneWidget);
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('history-reading')),
+          matching: find.text(value),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Counter change: 3.00 kWh'), findsOneWidget);
+    expect(find.text('Measurement gaps (1)'), findsOneWidget);
+    expect(find.text('0.50 kWh'), findsOneWidget);
+    expect(_slopingSegments(tester), 2);
+  });
+
+  testWidgets('a reset breaks the cumulative line but not the next interval', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final samples = [
+      for (final (index, counter) in [100, 102, 1, 4].indexed)
+        (
+          time: DateTime(now.year, now.month, now.day, 10, index * 5),
+          energy: EnergyReading(
+            serial: 'TEST',
+            inverterAcWatts: 0,
+            details: {'batteryChargedWh': counter * 1000},
+          ),
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HistoryPage.demo(
+          demoSamples: samples,
+          initialSeries: EnergySeries.batteryCharged,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_slopingSegments(tester), 2);
+    expect(find.textContaining('Counter change: 3.00 kWh'), findsOneWidget);
+  });
+
+  testWidgets(
     'the stored daily chart shows the full day and inverter details',
     (tester) async {
       // Data stored in the afternoon must not stretch to look like a whole day.
@@ -500,6 +635,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('23.8 °C'), findsOneWidget);
   });
+}
+
+int _slopingSegments(WidgetTester tester) {
+  final curve = find.byKey(const ValueKey('history-curve'));
+  final canvas = TestRecordingCanvas();
+  tester
+      .widget<CustomPaint>(curve)
+      .painter!
+      .paint(canvas, tester.getSize(curve));
+  return canvas.invocations.where((call) {
+    if (call.invocation.memberName != #drawLine) return false;
+    final args = call.invocation.positionalArguments;
+    // Ignore the horizontal grid, not the descending reset segment.
+    return (args.first as Offset).dy != (args[1] as Offset).dy;
+  }).length;
 }
 
 class _ExampleArchive extends EnergyArchive {

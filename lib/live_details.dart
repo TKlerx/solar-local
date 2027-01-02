@@ -35,6 +35,19 @@ class LiveDetails extends StatelessWidget {
     }) {
       final value = m[key];
       if (value != null) {
+        // The same counter names can come from an EMMA site or a single
+        // device. Inverter output and individual PV inputs are already scoped.
+        if (const {
+          'gridImportTotalWh',
+          'gridExportTotalWh',
+          'homeTotalWh',
+          'solarTotalWh',
+          'batteryChargedWh',
+          'batteryDischargedWh',
+        }.contains(key)) {
+          final source = reading.isEmmaSite ? 'EMMA-Anlage' : 'Gerät';
+          label = '${context.tr(label)} · ${context.tr(source)}';
+        }
         (detail ? technical : rows).add((
           label,
           '${context.number(value / divisor, decimals: divisor == 1 ? 1 : 2)} $unit',
@@ -120,8 +133,15 @@ class LiveDetails extends StatelessWidget {
       detail: true,
     );
     add(
-      'EMMA-Zählerstand Haus (kleiner als Tageswert)',
+      'EMMA-Zählerstand Haus (widersprüchlich)',
       'emmaReportedHomeTotalWh',
+      'kWh',
+      divisor: 1000,
+      detail: true,
+    );
+    add(
+      'Zählerstand Haus (widersprüchlich)',
+      'reportedHomeTotalWh',
       'kWh',
       divisor: 1000,
       detail: true,
@@ -158,6 +178,8 @@ class LiveDetails extends StatelessWidget {
           'PV ${context.number(value)} W',
         if (m['emmaInverter${unit}TodayWh'] case final value?)
           '${context.tr('Heute')} ${context.number(value / 1000, decimals: 2)} kWh',
+        if (m['emmaInverter${unit}TotalWh'] case final value?)
+          '${context.tr('Zählerstand')} ${context.number(value / 1000, decimals: 2)} kWh',
       ];
       technical.add((
         '${context.tr('Wechselrichter')} · ID $unit',
@@ -223,12 +245,27 @@ class LiveDetails extends StatelessWidget {
       rows.add(('Betriebszustand (Gerätecode)', '$state', null));
     }
     technical.add(('Gerätekennung', reading.serial, null));
+    if (reading.siteSerial case final serial? when serial != reading.serial) {
+      technical.add(('EMMA-Kennung', serial, null));
+    }
     return ExpansionTile(
       title: const AppText('Weitere Messwerte'),
       subtitle: measuredAt == null
           ? null
           : Text(context.readingTime(measuredAt!)),
       children: [
+        if (m.keys.any(
+          (key) =>
+              key.endsWith('TotalWh') ||
+              key == 'batteryChargedWh' ||
+              key == 'batteryDischargedWh',
+        ))
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: AppText(
+              'Anlagen- und Gerätezähler können zu unterschiedlichen Zeitpunkten beginnen. Die Zählerstände sind keine Summen aus dem lokalen Archiv.',
+            ),
+          ),
         for (final (label, value, accent) in rows)
           ListTile(
             dense: true,

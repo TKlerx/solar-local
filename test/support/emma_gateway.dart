@@ -11,7 +11,9 @@ Future<ModbusServer> startTestEmmaGateway({
   int? idleSoc,
   int? cutoff,
   List<int>? Function()? cutoffReply,
+  List<int>? Function(int unit)? inverterTotalReply,
   int? inverterSoc,
+  String inverterSerial = 'INVERTER-TEST',
   List<int> Function()? meterStatusReply,
   int otherStatus = 0,
   int wallboxPower = 110,
@@ -51,7 +53,7 @@ Future<ModbusServer> startTestEmmaGateway({
     },
     3: {
       30000: textRegisters('SUN2000-TEST', 15),
-      30015: textRegisters('INVERTER-TEST', 10),
+      30015: textRegisters(inverterSerial, 10),
       37762: u16(2),
       37765: u32(-300),
       if (inverterSoc != null) 37760: u16(inverterSoc),
@@ -98,6 +100,9 @@ Future<ModbusServer> startTestEmmaGateway({
         throw StateError('Unexpected EMMA register request');
       }
       final address = (pdu[1] << 8) | pdu[2];
+      if (address == 32106 && inverterTotalReply != null) {
+        return inverterTotalReply(unit);
+      }
       if (unit == 3 && address == 37100 && meterStatusReply != null) {
         return meterStatusReply();
       }

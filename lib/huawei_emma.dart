@@ -115,6 +115,19 @@ Future<EmmaReading?> readEmma(
     // Retain the independent readings already collected.
   }
 
+  if (identified) {
+    for (final device in _inverters(devices)) {
+      try {
+        final total = _u32(await _optional(reader, 32106, 2, device.unit));
+        if (total != null) {
+          details['emmaInverter${device.unit}TotalWh'] = total * 10;
+        }
+      } on ModbusReadException {
+        // A gateway rejection applies only to this unit's counter.
+      }
+    }
+  }
+
   // The built-in meter is import-positive. SPC142 reports the same sign
   // in the aggregate register (confirmed against inverter AC and load).
   final grid = _i32(meter, 36) ?? _i32(power, 8);

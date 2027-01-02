@@ -80,6 +80,231 @@ void main() {
   );
   final midnight = DateTime(2027, 1, 1);
   final before = midnight.subtract(const Duration(seconds: 1));
+
+  EnergyReading household(Map<String, num> details, {String serial = 'A'}) =>
+      EnergyReading(serial: serial, inverterAcWatts: 10, details: details);
+
+  EnergyReading automatic(String sun, String? site, Map<String, num> details) =>
+      EnergyReading(
+        serial: sun,
+        siteSerial: site,
+        deviceName: 'SUN2000',
+        inverterAcWatts: 10,
+        details: {'emmaIdentified': 1, ...details},
+      );
+
+  for (final (sun, site, warned) in [
+    ('A', 'OTHER', false),
+    ('A', null, false),
+    ('B', 'SITE', true),
+  ]) {
+    test('EMMA evidence follows SITE behind A to $site behind $sun', () async {
+      await archive.record((
+        time: before,
+        energy: automatic('A', 'SITE', {'emmaReportedHomeTotalWh': 8}),
+      ));
+      final live = await archive.record((
+        time: midnight,
+        energy: automatic(sun, site, {'homeTotalWh': 9}),
+      ));
+      for (final result in [
+        live,
+        (await archive.latest(sun))!,
+        (await archive.between(sun)).last,
+      ]) {
+        expect(result.energy.details, {
+          'emmaIdentified': 1,
+          (warned ? 'emmaReportedHomeTotalWh' : 'homeTotalWh'): 9,
+        });
+        expect(result.energy.siteSerial, site);
+      }
+    });
+  }
+
+  test(
+    'EMMA contradiction survives bucket replacement, reopen and midnight',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('archive-home-');
+      addTearDown(() => directory.delete(recursive: true));
+      Future<Database> open() => EnergyArchive.openAt(
+        '${directory.path}/archive.sqlite',
+        factory: databaseFactoryFfi,
+      );
+      final first = await open();
+      final initial = EnergyArchive(open: () async => first);
+      await initial.record((
+        time: before.subtract(const Duration(seconds: 10)),
+        energy: automatic('A', 'SITE', {
+          'emmaReportedHomeTotalWh': 0,
+          'homeTodayWh': 900,
+        }),
+      ), background: true);
+      await initial.record((
+        time: before,
+        energy: household({'emmaIdentified': 1}),
+      ));
+      expect(await initial.count(), 1);
+      await first.close();
+
+      final reopened = await open();
+      addTearDown(reopened.close);
+      final disk = EnergyArchive(open: () async => reopened);
+      SharedPreferences.setMockInitialValues({
+        'inverter': ['192.168.10.3', 'A'],
+      });
+      final current = automatic('A', 'SITE', {
+        'homeTodayWh': 0,
+        'homeTotalWh': 1000,
+        'solarTotalWh': 5000,
+      });
+      final monitor = Monitor(
+        (_) async => current,
+        archive: disk,
+        now: () => midnight,
+      );
+      addTearDown(monitor.dispose);
+      await monitor.restoreSetup();
+      expect(await monitor.refresh(), isTrue);
+      for (final reading in [monitor.reading!, (await disk.latest('A'))!]) {
+        expect(reading.energy.details, {
+          'emmaIdentified': 1,
+          'homeTodayWh': 0,
+          'emmaReportedHomeTotalWh': 1000,
+          'solarTotalWh': 5000,
+        });
+      }
+      await disk.record((
+        time: midnight,
+        energy: automatic('B', 'OTHER', current.details),
+      ));
+      expect((await disk.latest('B'))!.energy.details, current.details);
+      await disk.record((
+        time: midnight.add(const Duration(minutes: 5)),
+        energy: household({'homeTotalWh': 42}),
+      ));
+      expect((await disk.latest('A'))!.energy.details, {'homeTotalWh': 42});
+    },
+  );
+
+  test('unverified EMMA contradiction only flags its own reading', () async {
+    final suspect = await archive.record((
+      time: before,
+      energy: household({
+        'emmaIdentified': 1,
+        'homeTodayWh': 50,
+        'homeTotalWh': 8,
+      }),
+    ));
+    expect(suspect.energy.details['emmaReportedHomeTotalWh'], 8);
+    final next = household({'emmaIdentified': 1, 'homeTotalWh': 9});
+    await archive.record((time: midnight, energy: next));
+    expect((await archive.latest('A'))!.energy.details, next.details);
+    expect(jsonDecode(await archive.createBackup())['counterEvidence'], isNull);
+  });
+
+  test('clearing one profile keeps the other EMMA evidence date', () async {
+    for (final (sun, minute) in [('A', 0), ('B', 10)]) {
+      await archive.record((
+        time: sample(minute).time,
+        energy: automatic(sun, 'SITE', {'emmaReportedHomeTotalWh': 8}),
+      ));
+    }
+    for (final minute in [5, 15]) {
+      await archive.record((
+        time: sample(minute).time,
+        energy: automatic('B', 'SITE', {'homeTotalWh': 9}),
+      ));
+    }
+    Future<List<num?>> totals() async => [
+      for (final row in await archive.between('B'))
+        row.energy.details['emmaReportedHomeTotalWh'],
+    ];
+    expect(await totals(), [9, 8, 9]);
+    await database.delete('samples', where: 'serial = ?', whereArgs: ['A']);
+    expect(await totals(), [null, 8, 9]);
+  });
+
+  test('backup restores evidence even when its bucket was replaced', () async {
+    await archive.record((
+      time: before.subtract(const Duration(seconds: 1)),
+      energy: automatic('A', 'SITE', {
+        'emmaReportedHomeTotalWh': 8,
+        'homeTodayWh': 50,
+      }),
+    ));
+    await archive.record((
+      time: before,
+      energy: household({'emmaIdentified': 1}),
+    ));
+    final backup = await archive.createBackup();
+    await database.delete('samples');
+    final now = automatic('B', 'SITE', {'homeTodayWh': 0, 'homeTotalWh': 9});
+    await archive.record((time: midnight, energy: now));
+    expect((await archive.latest('B'))!.energy.details, now.details);
+    expect((await archive.restoreBackup(backup)).added, 1);
+    expect((await archive.restoreBackup(backup)).added, 0);
+    expect(
+      (await archive.latest('B'))!.energy.details['emmaReportedHomeTotalWh'],
+      9,
+    );
+    expect((await archive.between('A')).first.energy.details, {
+      'emmaIdentified': 1,
+    });
+  });
+
+  test('live RCT contradiction stays visible when storage fails', () async {
+    SharedPreferences.setMockInitialValues({
+      'inverter': ['192.168.10.3', 'A'],
+    });
+    final monitor = Monitor(
+      (_) async => household({'homeTodayWh': 12, 'homeTotalWh': 0}),
+      archive: EnergyArchive(
+        open: () async => throw const FileSystemException(),
+      ),
+    );
+    addTearDown(monitor.dispose);
+    await monitor.restoreSetup();
+    expect(await monitor.refresh(), isTrue);
+    expect(monitor.archiveError, isNotNull);
+    expect(monitor.reading!.energy.details, {
+      'homeTodayWh': 12,
+      'reportedHomeTotalWh': 0,
+    });
+  });
+
+  test('RCT contradiction preserves raw value and earlier equality', () async {
+    final equal = household({'homeTodayWh': 10, 'homeTotalWh': 10});
+    final suspect = household({'homeTodayWh': 12, 'homeTotalWh': 11});
+    await archive.record((
+      time: before.subtract(const Duration(minutes: 5)),
+      energy: equal,
+    ));
+    await archive.record((time: before, energy: suspect));
+    await archive.record((
+      time: midnight,
+      energy: household({'homeTodayWh': 0, 'homeTotalWh': 13}),
+    ));
+    final rows = await archive.between('A');
+    expect(rows.first.energy.details, equal.details);
+    expect(rows[1].energy.details, {
+      'homeTodayWh': 12,
+      'reportedHomeTotalWh': 11,
+    });
+    expect(rows.last.energy.details, {
+      'homeTodayWh': 0,
+      'reportedHomeTotalWh': 13,
+    });
+    final backup = jsonDecode(await archive.createBackup()) as Map;
+    expect(backup['samples'][1]['reading']['details'], suspect.details);
+    backup.remove('counterEvidence');
+    await database.delete('samples');
+    await archive.restoreBackup(jsonEncode(backup));
+    expect(
+      (await archive.latest('A'))!.energy.details,
+      rows.last.energy.details,
+    );
+  });
+
   for (final background in [false, true]) {
     final mode = background ? 'background' : 'live';
     test('$mode read across midnight omits daily counters', () async {
@@ -407,27 +632,72 @@ void main() {
     },
   );
 
+  Future<Database> legacyDatabase(String location, int version) =>
+      databaseFactoryFfi.openDatabase(
+        location,
+        options: OpenDatabaseOptions(
+          version: version,
+          onCreate: (db, version) => db.execute('''
+          CREATE TABLE samples (
+            serial TEXT NOT NULL, bucket_ms INTEGER NOT NULL,
+            observed_ms INTEGER NOT NULL, reading TEXT NOT NULL,
+            PRIMARY KEY (serial, bucket_ms)
+          )
+        '''),
+        ),
+      );
+
+  test('v4 links explicit but not unidentified EMMA evidence', () async {
+    final directory = await Directory.systemTemp.createTemp('archive-v4-');
+    addTearDown(() => directory.delete(recursive: true));
+    final location = '${directory.path}/archive.sqlite';
+    final legacy = await legacyDatabase(location, 4);
+    final timestamp = sample(0).time.millisecondsSinceEpoch;
+    for (final (serial, name) in [('SITE', 'Huawei EMMA'), ('A', 'SUN2000')]) {
+      await legacy.insert('samples', {
+        'serial': serial,
+        'bucket_ms': timestamp,
+        'observed_ms': timestamp,
+        'reading': jsonEncode({
+          'serial': serial,
+          'deviceName': name,
+          'inverter': 10,
+          'details': {'emmaIdentified': 1, 'emmaReportedHomeTotalWh': 8},
+        }),
+      });
+    }
+    await legacy.close();
+    final db = await EnergyArchive.openAt(
+      location,
+      factory: databaseFactoryFfi,
+    );
+    addTearDown(db.close);
+    final migrated = EnergyArchive(open: () async => db);
+    expect(await migrated.count(), 2);
+    expect(
+      (await migrated.latest('A'))!.energy.details['emmaReportedHomeTotalWh'],
+      8,
+    );
+    for (final (sun, site) in [('B', 'SITE'), ('A', 'OTHER')]) {
+      await migrated.record((
+        time: midnight,
+        energy: automatic(sun, site, {'homeTotalWh': 9}),
+      ));
+    }
+    expect(
+      (await migrated.latest('B'))!.energy.details['emmaReportedHomeTotalWh'],
+      9,
+    );
+    expect((await migrated.latest('A'))!.energy.details['homeTotalWh'], 9);
+  });
+
   test('upgrades a version 1 database and retains existing samples', () async {
     final directory = await Directory.systemTemp.createTemp(
       'rct-archive-test-',
     );
     addTearDown(() => directory.delete(recursive: true));
     final location = '${directory.path}/archive.sqlite';
-    final legacy = await databaseFactoryFfi.openDatabase(
-      location,
-      options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, version) => db.execute('''
-          CREATE TABLE samples (
-            serial TEXT NOT NULL,
-            bucket_ms INTEGER NOT NULL,
-            observed_ms INTEGER NOT NULL,
-            reading TEXT NOT NULL,
-            PRIMARY KEY (serial, bucket_ms)
-          )
-        '''),
-      ),
-    );
+    final legacy = await legacyDatabase(location, 1);
     final saved = sample(0, solar: 0);
     final timestamp = saved.time.millisecondsSinceEpoch;
     await legacy.insert('samples', {
@@ -435,6 +705,15 @@ void main() {
       'bucket_ms': timestamp,
       'observed_ms': timestamp,
       'reading': jsonEncode(saved.energy.toJson()),
+    });
+    final original = jsonEncode(
+      household({'homeTodayWh': 100, 'homeTotalWh': 20}).toJson(),
+    );
+    await legacy.insert('samples', {
+      'serial': 'A',
+      'bucket_ms': timestamp,
+      'observed_ms': timestamp,
+      'reading': original,
     });
     await legacy.close();
 
@@ -444,10 +723,25 @@ void main() {
     );
     addTearDown(upgraded.close);
     final migrated = EnergyArchive(open: () async => upgraded);
-    expect(await upgraded.getVersion(), 4);
+    expect(await upgraded.getVersion(), 5);
     final samples = await migrated.between('TEST-1', from: saved.time);
     expect(samples.single.energy.solarWatts, 0);
     expect(await migrated.sizeBytes(), greaterThan(0));
+    await migrated.record((
+      time: midnight,
+      energy: household({'homeTotalWh': 30}),
+    ));
+    expect((await migrated.latest('A'))!.energy.details, {
+      'reportedHomeTotalWh': 30,
+    });
+    expect(
+      (await upgraded.query(
+        'samples',
+        where: "serial = 'A'",
+        orderBy: 'bucket_ms',
+      )).first['reading'],
+      original,
+    );
   });
 
   test(
