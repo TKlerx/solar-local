@@ -17,7 +17,9 @@ class EnergyReading {
   final String serial;
   final String? deviceName;
   final String? firmwareVersion;
-  final double inverterAcWatts;
+
+  /// An EMMA site may report downstream readings without aggregate AC.
+  final double? inverterAcWatts;
   final double? solarWatts;
 
   /// Positive for grid import and negative for export.
@@ -84,8 +86,11 @@ class EnergyReading {
     final details = json['details'];
     if (serial is! String ||
         serial.isEmpty ||
-        inverter == null ||
-        details is! Map<String, dynamic>) {
+        details is! Map<String, dynamic> ||
+        (inverter == null &&
+            (!json.containsKey('inverter') ||
+                json['deviceName'] != 'Huawei EMMA' ||
+                details.isEmpty))) {
       throw const FormatException('Unvollständige Messung.');
     }
     if (details.values.any((value) => value is! num || !value.isFinite)) {

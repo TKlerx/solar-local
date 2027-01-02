@@ -1,11 +1,98 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rct_monitor/huawei_client.dart';
 import 'package:rct_monitor/inverter_connection.dart';
 import 'package:rct_monitor/energy_reading.dart';
 
 import 'support/emma_gateway.dart';
+import 'support/modbus_server.dart';
 
 void main() {
+  for (final (address, code) in [(30000, 11), (30000, null), (30354, 11)]) {
+    test('automatic EMMA keeps site scope on $address error $code', () async {
+      final replies = <int, List<int>? Function()>{};
+      final server = await startTestEmmaGateway(
+        siteReplies: replies,
+        inverterSoc: 650,
+      );
+      addTearDown(server.close);
+      Future<EnergyReading> poll() => readHuaweiEnergyFlow(
+        '127.0.0.1',
+        port: server.port,
+        unitId: 3,
+        timeout: const Duration(seconds: 1),
+      );
+      expect((await poll()).solarWatts, 1200);
+      var requested = false;
+      replies[address] = () {
+        requested = true;
+        return code == null ? null : [0x83, code];
+      };
+      final reading = await poll();
+      expect(requested, isTrue);
+      expect(reading.solarWatts, isNull);
+      expect(reading.batteryWatts, isNull);
+      expect(reading.homeWatts, isNull);
+      expect(reading.batteryCharge, address == 30354 ? .7 : isNull);
+      expect(reading.gridWatts, address == 30354 ? 2000 : isNull);
+      expect(reading.details['inverterSolarWatts'], 700);
+      expect(reading.details['inverterBatteryWatts'], 300);
+      expect(reading.details['inverterBatteryCharge'], 65);
+      expect(reading.inverterAcWatts, 800);
+    });
+  }
+
+  test('explicit EMMA rejects an empty sample on power timeout', () async {
+    final server = await startTestEmmaGateway(siteReplies: {30354: () => null});
+    addTearDown(server.close);
+    await expectLater(
+      readHuaweiEnergyFlow(
+        '127.0.0.1',
+        port: server.port,
+        mode: HuaweiConnectionMode.emma,
+        timeout: const Duration(seconds: 1),
+      ),
+      throwsFormatException,
+    );
+  });
+
+  for (final failure in ['sentinel', 'missing', 'timeout', 'gateway']) {
+    test('explicit EMMA archives downstream data on AC $failure', () async {
+      var requests = 0;
+      final server = await startTestEmmaGateway(
+        siteReplies: {
+          30364: () {
+            requests++;
+            return switch (failure) {
+              'sentinel' => [3, 4, ...u32(0x7fffffff)],
+              'missing' => [0x83, 2],
+              'timeout' => null,
+              _ => [0x83, 0x0b],
+            };
+          },
+        },
+      );
+      addTearDown(server.close);
+      final reading = await readHuaweiEnergyFlow(
+        '127.0.0.1',
+        port: server.port,
+        mode: HuaweiConnectionMode.emma,
+        timeout: const Duration(seconds: 1),
+      );
+      expect(requests, 1);
+      expect(reading.inverterAcWatts, isNull);
+      expect(reading.toJson(), containsPair('inverter', null));
+      final restored = EnergyReading.fromJson(jsonDecode(jsonEncode(reading)));
+      expect(restored.inverterAcWatts, isNull);
+      expect(restored.details, isNot(contains('siteInverterWatts')));
+      expect(restored.solarWatts, 1200);
+      expect(restored.details['emmaInverter2AcWatts'], 600);
+      expect(restored.details['emmaInverter3AcWatts'], 800);
+      expect(restored.details['wallboxWatts'], 11000);
+    });
+  }
+
   for (final failure in ['gateway exception', 'timeout']) {
     test('EMMA keeps charger and site readings on cutoff $failure', () async {
       var requested = false;

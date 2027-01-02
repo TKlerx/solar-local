@@ -32,8 +32,8 @@ enum EnergySeries {
   homeToday('Stromverbrauch heute', 'kWh', 'kilowatt_hours', decimals: 2),
   gridImportToday('Netzbezug heute', 'kWh', 'kilowatt_hours', decimals: 2),
   gridExportToday('Einspeisung heute', 'kWh', 'kilowatt_hours', decimals: 2),
-  selfSufficiency('Autarkie (Schätzung)', '%', 'percent'),
-  selfConsumption('Eigenverbrauch (Schätzung)', '%', 'percent');
+  selfSufficiency('Autarkie (Schätzung)', '%', 'percent', decimals: 1),
+  selfConsumption('Eigenverbrauch (Schätzung)', '%', 'percent', decimals: 1);
 
   const EnergySeries(this.label, this.unit, this.csvUnit, {this.decimals = 0});
 
@@ -97,7 +97,7 @@ enum EnergySeries {
   }
 
   static double? _kwh(num? value) =>
-      value == null || value < 0 ? null : value / 1000;
+      value == null || !value.isFinite || value < 0 ? null : value / 1000;
 
   static double? _positive(double? watts, {bool reverse = false}) =>
       watts == null ? null : math.max(0, reverse ? -watts : watts);

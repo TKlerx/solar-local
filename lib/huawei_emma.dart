@@ -32,17 +32,22 @@ Future<EmmaReading?> readEmma(
 }) async {
   if (!identified) {
     final identity = await _optional(reader, 30000, 15, 0);
-    if (identity == null ||
-        !ascii
-            .decode(Uint8List.sublistView(identity), allowInvalid: true)
-            .startsWith('SmartHEMS')) {
-      return null;
-    }
+    // After the gateway meter rejection, only a confirmed SUN2000 at unit
+    // zero supports direct fallback. A missing reply leaves site data unknown.
+    if (identity == null) return const EmmaReading();
+    final model = ascii.decode(
+      Uint8List.sublistView(identity),
+      allowInvalid: true,
+    );
+    if (model.startsWith('SUN2000')) return null;
+    if (!model.startsWith('SmartHEMS')) return const EmmaReading();
   }
 
   final power = await _optional(reader, 30354, 8, 0);
   final soc = _u16(await _optional(reader, 30368, 1, 0));
-  final details = <String, num>{};
+  // Automatic mode must distinguish a confirmed site from a direct poll,
+  // even when optional site counters are unavailable.
+  final details = <String, num>{if (!identified) 'emmaIdentified': 1};
   for (final (key, address, count) in const [
     ('batteryChargedTodayWh', 30306, 2),
     ('batteryChargedWh', 30308, 4),
@@ -83,25 +88,31 @@ Future<EmmaReading?> readEmma(
   if (installedCapacity != null && installedCapacity > 0) {
     details['storageCapacityWh'] = installedCapacity;
   }
-  final ac = _i32(await _optional(reader, 30364, 2, 0));
-  if (ac != null) details['siteInverterWatts'] = ac;
-
+  var devices = <_Device>[];
   try {
     final chargerCount = _u16(await _optional(reader, 30804, 1, 0));
     if (identified || (chargerCount ?? 0) > 0) {
-      final devices = await _devices(reader);
+      devices = await _devices(reader);
       if (identified) {
         await _readInverters(reader, devices, details);
       }
       await _readWallbox(reader, devices, details);
-      // Probe the optional reserve last: a timeout closes the shared reader.
-      if (identified && soc != null && soc <= 2000 && _i32(power, 12) == 0) {
-        final cutoff = await _idleCutoff(reader, devices, soc);
-        if (cutoff != null) details['batteryCutoffPercent'] = cutoff / 10;
-      }
     }
   } on Exception {
     // Downstream devices must not hide a valid site sample.
+  }
+
+  // A timeout closes the reader. Collect downstream details before aggregate
+  // AC, then reserve, before probing optional inverter totals.
+  try {
+    final ac = _i32(await _optional(reader, 30364, 2, 0));
+    if (ac != null) details['siteInverterWatts'] = ac;
+    if (identified && soc != null && soc <= 2000 && _i32(power, 12) == 0) {
+      final cutoff = await _idleCutoff(reader, devices, soc);
+      if (cutoff != null) details['batteryCutoffPercent'] = cutoff / 10;
+    }
+  } on ModbusReadException {
+    // Retain the independent readings already collected.
   }
 
   // The built-in meter is import-positive. SPC142 reports the same sign
@@ -119,7 +130,7 @@ Future<EmmaReading?> readEmma(
 }
 
 // Firmware can reply 0x03 for a documented optional value on a device that
-// doesn't expose it. Gateway errors other than 0x02/0x03 still fail the read.
+// doesn't expose it. Treat 0x0b on an optional site field as unavailable.
 Future<ByteData?> _optional(
   ModbusTcpReader reader,
   int address,
@@ -129,7 +140,7 @@ Future<ByteData?> _optional(
   try {
     return await reader.optional(address, count, targetUnit: unit);
   } on ModbusReadException catch (error) {
-    if (error.code == 3) return null;
+    if (error.code == 3 || (unit == 0 && error.code == 0x0b)) return null;
     rethrow;
   } on TimeoutException {
     return null;
@@ -161,13 +172,15 @@ Future<int?> _idleCutoff(
   return cutoff;
 }
 
+Iterable<_Device> _inverters(List<_Device> devices) =>
+    devices.where((d) => d.model.startsWith('SUN2000')).take(8);
+
 Future<void> _readInverters(
   ModbusTcpReader reader,
   List<_Device> devices,
   Map<String, num> details,
 ) async {
-  for (final device
-      in devices.where((d) => d.model.startsWith('SUN2000')).take(8)) {
+  for (final device in _inverters(devices)) {
     try {
       final ac = _i32(await _optional(reader, 32080, 2, device.unit));
       final pv = _i32(await _optional(reader, 32064, 2, device.unit));

@@ -113,6 +113,27 @@ void main() {
     expect(EnergySeries.selfConsumption.value(night), isNull);
   });
 
+  test(
+    'missing site AC survives archive without accepting incomplete records',
+    () {
+      final partial = {
+        ..._day({'emmaInverter4AcWatts': 700}).toJson(),
+        'deviceName': 'Huawei EMMA',
+        'inverter': null,
+      };
+      for (final broken in [
+        {...partial}..remove('inverter'),
+        {...partial, 'deviceName': 'SUN2000'},
+        {...partial, 'details': <String, num>{}},
+      ]) {
+        expect(() => EnergyReading.fromJson(broken), throwsFormatException);
+      }
+      final restored = EnergyReading.fromJson(partial);
+      expect(restored.inverterAcWatts, isNull);
+      expect(restored.details['emmaInverter4AcWatts'], 700);
+    },
+  );
+
   test('invalid percentages stay unknown, never clamped', () {
     for (final invalid in [double.nan, double.infinity, -1, 9000]) {
       final reading = _day({...counters, 'gridImportTodayWh': invalid});

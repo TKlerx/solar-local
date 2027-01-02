@@ -12,6 +12,7 @@ import 'package:rct_monitor/wallbox_client.dart';
 import 'package:rct_monitor/wallbox_monitor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/emma_gateway.dart';
 import 'support/modbus_server.dart';
 
 void main() {
@@ -139,6 +140,69 @@ void main() {
       );
       expect(monitor.error, contains('FusionSolar'));
       expect(monitor.profiles, isEmpty);
+    },
+  );
+
+  test(
+    'automatic site scope survives a restart and a missing gateway signal',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      var status = [0x83, 3];
+      final server = await startTestEmmaGateway(
+        inverterSoc: 650,
+        meterStatusReply: () => status,
+      );
+      addTearDown(server.close);
+      Monitor create() => Monitor(
+        (_) async => throw StateError('RCT'),
+        huaweiRead:
+            (
+              host, {
+              port = 502,
+              unitId = 1,
+              mode = HuaweiConnectionMode.automatic,
+            }) => readHuaweiEnergyFlow(
+              '127.0.0.1',
+              port: server.port,
+              unitId: unitId,
+              mode: mode,
+            ),
+      );
+      final initial = create();
+      await initial.restore();
+      expect(
+        await initial.connect(
+          '192.168.10.3',
+          connection: const InverterConnection.huawei(unitId: 3),
+        ),
+        isTrue,
+      );
+      expect(initial.reading!.energy.solarWatts, 1200);
+      status = [3, 2, ...u16(0)];
+      expect(await initial.refresh(), isTrue);
+      expect(initial.reading!.energy.solarWatts, isNull);
+      expect(initial.reading!.energy.batteryCharge, isNull);
+      expect(initial.reading!.energy.details['inverterBatteryCharge'], 65);
+      initial.dispose();
+      status = [0x83, 2];
+      final restarted = create();
+      addTearDown(restarted.dispose);
+      await restarted.restore();
+      expect(restarted.reading!.energy.solarWatts, isNull);
+      expect(restarted.reading!.energy.details['inverterSolarWatts'], 700);
+      expect(restarted.reading!.energy.batteryWatts, isNull);
+      expect(restarted.reading!.energy.details['inverterBatteryWatts'], 300);
+      expect(
+        await restarted.connect(
+          '192.168.10.3',
+          connection: const InverterConnection.huawei(
+            unitId: 3,
+            huaweiMode: HuaweiConnectionMode.direct,
+          ),
+        ),
+        isTrue,
+      );
+      expect(restarted.reading!.energy.solarWatts, 700);
     },
   );
 

@@ -52,6 +52,8 @@ class _HistoryPageState extends State<HistoryPage> {
   late EnergySeries _series = widget.initialSeries;
   late Future<EnergySample?> _latest = _loadLatest();
   bool get _battery => EnergySeries.batterySeries.contains(_series);
+  bool get _boundedPeriod =>
+      _period == _Period.yesterday || _period == _Period.custom;
 
   DateTimeRange? get _visibleDay {
     if (widget.archive == null ||
@@ -391,22 +393,28 @@ class _HistoryPageState extends State<HistoryPage> {
                           }
                         },
                       ),
+                    if (_boundedPeriod)
+                      LiveDetails(
+                        reading: selected.energy,
+                        measuredAt: selected.time,
+                      ),
                   ],
                 );
               },
             ),
-            FutureBuilder<EnergySample?>(
-              future: _latest,
-              builder: (context, snapshot) {
-                final sample = _selection ?? snapshot.data;
-                return sample == null
-                    ? const SizedBox.shrink()
-                    : LiveDetails(
-                        reading: sample.energy,
-                        measuredAt: sample.time,
-                      );
-              },
-            ),
+            if (!_boundedPeriod)
+              FutureBuilder<EnergySample?>(
+                future: _latest,
+                builder: (context, snapshot) {
+                  final sample = _selection ?? snapshot.data;
+                  return sample == null
+                      ? const SizedBox.shrink()
+                      : LiveDetails(
+                          reading: sample.energy,
+                          measuredAt: sample.time,
+                        );
+                },
+              ),
           ],
         ),
       ),

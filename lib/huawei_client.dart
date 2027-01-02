@@ -97,8 +97,9 @@ Future<EnergyReading> readHuaweiEnergyFlow(
     if (mode == HuaweiConnectionMode.automatic && meterStatus.gateway) {
       try {
         emma = await readEmma(reader);
-      } on Exception {
-        // A gateway probe is supplementary to the verified inverter sample.
+      } on ModbusReadException {
+        // A failed gateway probe is not evidence of a direct connection.
+        emma = const EmmaReading();
       }
     }
     if (emma != null) {
@@ -140,21 +141,22 @@ Future<EnergyReading> _readSite(ModbusTcpReader reader) async {
     throw const UnsupportedHuaweiModel();
   }
   final serial = _text(await reader.read(30015, 10, targetUnit: 0));
-  final ac = _signed32(await reader.read(30364, 2, targetUnit: 0));
-  if (ac == null) throw const FormatException('Invalid EMMA AC power');
   final firmware = await reader.optional(30035, 15, targetUnit: 0);
   final site = await readEmma(reader, identified: true);
+  if (site == null || site.details.isEmpty) {
+    throw const FormatException('No EMMA measurements');
+  }
   return EnergyReading(
     serial: serial,
     deviceName: 'Huawei EMMA',
     firmwareVersion: firmware == null ? null : _text(firmware),
-    inverterAcWatts: ac,
-    solarWatts: site?.solar,
-    gridWatts: site?.grid,
-    homeWatts: site?.home,
-    batteryWatts: site?.battery,
-    batteryCharge: site?.charge,
-    details: Map.unmodifiable({...?site?.details, 'siteInverterWatts': ac}),
+    inverterAcWatts: site.details['siteInverterWatts']?.toDouble(),
+    solarWatts: site.solar,
+    gridWatts: site.grid,
+    homeWatts: site.home,
+    batteryWatts: site.battery,
+    batteryCharge: site.charge,
+    details: Map.unmodifiable(site.details),
   );
 }
 

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rct_monitor/energy_archive.dart';
 import 'package:rct_monitor/energy_reading.dart';
+import 'package:rct_monitor/energy_series.dart';
 import 'package:rct_monitor/monitor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -63,6 +64,87 @@ void main() {
     );
     expect(samples.single.energy.solarWatts, 0);
     expect((await archive.latest('TEST-1'))!.energy.solarWatts, isNull);
+  });
+
+  const counters = EnergyReading(
+    serial: 'TEST-1',
+    inverterAcWatts: 10,
+    details: {
+      'solarTodayWh': 10000,
+      'gridExportTodayWh': 4000,
+      'homeTodayWh': 8000,
+      'gridImportTodayWh': 2000,
+      'emmaInverter2TodayWh': 5000,
+      'homeTotalWh': 50000,
+    },
+  );
+  final midnight = DateTime(2027, 1, 1);
+  final before = midnight.subtract(const Duration(seconds: 1));
+  for (final background in [false, true]) {
+    final mode = background ? 'background' : 'live';
+    test('$mode read across midnight omits daily counters', () async {
+      const device = (address: '192.168.10.8', serial: 'TEST-1');
+      const home = (name: 'Test Wi-Fi', accessPoint: '02:11:22:33:44:55');
+      SharedPreferences.setMockInitialValues({
+        'inverter': [device.address, device.serial],
+      });
+      var time = before;
+      var reads = 0;
+      final monitor = Monitor(
+        (_) async {
+          reads++;
+          time = midnight;
+          return counters;
+        },
+        archive: archive,
+        now: () => time,
+      );
+      addTearDown(monitor.dispose);
+      await monitor.restoreSetup();
+      if (background) {
+        expect(
+          await monitor.setHomeWifi(device, {home}, enabled: true),
+          isTrue,
+        );
+        await monitor.refreshInBackground(() async => home);
+      } else {
+        expect(await monitor.refresh(), isTrue);
+      }
+      expect(reads, 1);
+      final saved = (await archive.latest(device.serial))!;
+      for (final sample in [monitor.reading!, saved]) {
+        expect(sample.time.toLocal(), midnight);
+        expect(sample.energy.inverterAcWatts, 10);
+        expect(EnergySeries.selfConsumption.value(sample.energy), isNull);
+        expect(EnergySeries.selfSufficiency.value(sample.energy), isNull);
+        expect(sample.energy.details['homeTotalWh'], 50000);
+        expect(
+          sample.energy.details.keys,
+          everyElement(isNot(endsWith('TodayWh'))),
+        );
+      }
+    });
+  }
+
+  test('midnight during endpoint lookup preserves the read date', () async {
+    SharedPreferences.setMockInitialValues({});
+    var time = before;
+    final monitor = Monitor(
+      (_) async => counters,
+      archive: archive,
+      now: () => time,
+      readNeighbors: () async {
+        time = midnight;
+        return {};
+      },
+    );
+    addTearDown(monitor.dispose);
+    await monitor.restoreSetup();
+    expect(await monitor.connect('192.168.10.8'), isTrue);
+    expect(time, midnight);
+    final saved = (await archive.latest(counters.serial))!;
+    expect(saved.time.toLocal(), before);
+    expect(saved.energy.details, counters.details);
   });
 
   test('background sampling skips an inverter during discovery', () async {

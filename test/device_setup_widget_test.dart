@@ -134,6 +134,9 @@ void main() {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(find.textContaining(explanation), findsOneWidget);
+      if (label.startsWith('Self-sufficiency')) {
+        expect(find.textContaining('previous days'), findsOneWidget);
+      }
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
     }

@@ -149,7 +149,7 @@ class _DashboardSummaryState extends State<DashboardSummary> {
     EnergySeries.selfConsumption:
         'Erzeugung abzüglich Einspeisung, geteilt durch Erzeugung. Speicherentladung ins Netz und Umwandlungsverluste können die Schätzung verfälschen.',
     EnergySeries.selfSufficiency:
-        'Verbrauch abzüglich Netzbezug, geteilt durch Verbrauch. Die Schätzung kann zu niedrig ausfallen, wenn der Speicher aus dem Netz lädt.',
+        'Verbrauch abzüglich Netzbezug, geteilt durch Verbrauch. Netzladung kann die Schätzung senken. Auch 100 % schließen Netzstrom aus dem Speicher von Vortagen nicht aus.',
   };
 
   void _explain(EnergySeries series) {
@@ -290,7 +290,7 @@ class _DashboardSummaryState extends State<DashboardSummary> {
           if (series.value(reading) case final percent?)
             (
               series.label,
-              value(percent, '%', decimals: 1),
+              value(percent, '%', decimals: series.decimals),
               Icons.info_outline,
               series,
               series == EnergySeries.selfConsumption

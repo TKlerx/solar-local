@@ -12,9 +12,11 @@ Future<ModbusServer> startTestEmmaGateway({
   int? cutoff,
   List<int>? Function()? cutoffReply,
   int? inverterSoc,
+  List<int> Function()? meterStatusReply,
   int otherStatus = 0,
   int wallboxPower = 110,
   bool missingSitePower = false,
+  Map<int, List<int>? Function()> siteReplies = const {},
 }) async {
   // Synthetic inventory with a paginated EMMA reply, two inverters,
   // and a charger whose connector address differs from its enclosure.
@@ -96,6 +98,11 @@ Future<ModbusServer> startTestEmmaGateway({
         throw StateError('Unexpected EMMA register request');
       }
       final address = (pdu[1] << 8) | pdu[2];
+      if (unit == 3 && address == 37100 && meterStatusReply != null) {
+        return meterStatusReply();
+      }
+      final override = siteReplies[address];
+      if (unit == 0 && override != null) return override();
       if (unit == 3 && address == 47082 && cutoffReply != null) {
         return cutoffReply();
       }
