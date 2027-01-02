@@ -114,12 +114,18 @@ Future<EnergyReading> readHuaweiEnergyFlow(
       serial: serial,
       deviceName: model,
       inverterAcWatts: ac,
-      solarWatts: emma?.solar ?? (solar != null && solar >= 0 ? solar : null),
-      gridWatts: emma?.grid ?? grid,
-      homeWatts: emma?.home ?? (grid == null ? null : ac + grid),
-      batteryWatts: emma?.battery ?? (battery == null ? null : -battery),
-      batteryCharge:
-          emma?.charge ?? (soc != null && soc <= 1000 ? soc / 1000 : null),
+      // Once EMMA supplies the site, a missing field is not a unit reading.
+      solarWatts: emma != null
+          ? emma.solar
+          : (solar != null && solar >= 0 ? solar : null),
+      gridWatts: emma != null ? emma.grid : grid,
+      homeWatts: emma != null ? emma.home : (grid == null ? null : ac + grid),
+      batteryWatts: emma != null
+          ? emma.battery
+          : (battery == null ? null : -battery),
+      batteryCharge: emma != null
+          ? emma.charge
+          : (soc != null && soc <= 1000 ? soc / 1000 : null),
       // System status doesn't establish the number of physical battery modules.
       details: Map.unmodifiable(details),
     );

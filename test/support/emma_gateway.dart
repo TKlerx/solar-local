@@ -14,6 +14,7 @@ Future<ModbusServer> startTestEmmaGateway({
   int? inverterSoc,
   int otherStatus = 0,
   int wallboxPower = 110,
+  bool missingSitePower = false,
 }) async {
   // Synthetic inventory with a paginated EMMA reply, two inverters,
   // and a charger whose connector address differs from its enclosure.
@@ -29,9 +30,10 @@ Future<ModbusServer> startTestEmmaGateway({
       30000: textRegisters('SmartHEMS', 15),
       30015: textRegisters('SITE-TEST', 10),
       30035: textRegisters('TEST-FIRMWARE', 15),
-      30354: _values([1200, 3400, 2000, idleSoc == null ? -200 : 0]),
+      if (!missingSitePower)
+        30354: _values([1200, 3400, 2000, idleSoc == null ? -200 : 0]),
       30364: u32(1400),
-      30368: u16(idleSoc ?? 7000),
+      if (!missingSitePower) 30368: u16(idleSoc ?? 7000),
       30342: u32(140),
       30324: u32(340),
       30326: _values([0, 20]),
@@ -49,6 +51,7 @@ Future<ModbusServer> startTestEmmaGateway({
       30000: textRegisters('SUN2000-TEST', 15),
       30015: textRegisters('INVERTER-TEST', 10),
       37762: u16(2),
+      37765: u32(-300),
       if (inverterSoc != null) 37760: u16(inverterSoc),
       if (cutoff != null) 47082: u16(cutoff),
       32080: u32(800),

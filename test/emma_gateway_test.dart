@@ -142,6 +142,28 @@ void main() {
     },
   );
 
+  test('missing EMMA power stays unknown despite live inverter data', () async {
+    final server = await startTestEmmaGateway(
+      missingSitePower: true,
+      inverterSoc: 650,
+    );
+    addTearDown(server.close);
+    final site = await readHuaweiEnergyFlow(
+      '127.0.0.1',
+      port: server.port,
+      unitId: 3,
+    );
+    expect(site.details['inverterSolarWatts'], 700);
+    expect(site.details['inverterBatteryWatts'], 300);
+    expect(site.details['inverterBatteryCharge'], 65);
+    expect(site.details['siteInverterTodayWh'], 1400);
+    expect(site.gridWatts, 2000);
+    expect(site.solarWatts, isNull);
+    expect(site.batteryWatts, isNull);
+    expect(site.batteryCharge, isNull);
+    expect(site.homeWatts, isNull);
+  });
+
   test(
     'auto upgrades existing inverter profiles to site values while direct stays on its unit',
     () async {
