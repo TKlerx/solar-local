@@ -97,7 +97,7 @@ class _EnergyFlowDiagramState extends State<EnergyFlowDiagram>
     final home = reading?.homeWatts;
     final battery = reading?.batteryWatts;
     final charge = reading?.batteryCharge;
-    final noBattery = reading?.batteryCount == 0;
+    final noBattery = reading?.batteryCount == 0 && charge == null;
     final gridStatus = switch (grid?.round()) {
       null => null,
       0 => 'Kein Austausch',

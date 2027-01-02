@@ -135,21 +135,58 @@ class DashboardHeader extends StatelessWidget {
   }
 }
 
-class DashboardSummary extends StatelessWidget {
-  const DashboardSummary({
-    super.key,
-    required this.reading,
-    required this.showSiteTotals,
-    this.onSeries,
-  });
+class DashboardSummary extends StatefulWidget {
+  const DashboardSummary({super.key, required this.reading, this.onSeries});
   final EnergyReading? reading;
-  final bool showSiteTotals;
   final ValueChanged<EnergySeries>? onSeries;
+
+  @override
+  State<DashboardSummary> createState() => _DashboardSummaryState();
+}
+
+class _DashboardSummaryState extends State<DashboardSummary> {
+  // Keep the card layout during partial reads, never the previous values.
+  final _counters = <String>{};
+  bool _battery = false;
+  String? _serial;
+
+  @override
+  void initState() {
+    super.initState();
+    _observe();
+  }
+
+  @override
+  void didUpdateWidget(DashboardSummary oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _observe();
+  }
+
+  void _observe() {
+    final reading = widget.reading;
+    if (reading == null) return;
+    if (_serial != reading.serial) {
+      _serial = reading.serial;
+      _counters.clear();
+      _battery = false;
+    }
+    _counters.addAll(
+      reading.details.keys.where((key) => key.endsWith('TodayWh')),
+    );
+    if (reading.batteryCharge != null || (reading.batteryCount ?? 0) > 0) {
+      _battery = true;
+    } else if (reading.batteryCount == 0) {
+      _battery = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final reading = widget.reading;
+    final onSeries = widget.onSeries;
     final data = reading?.details;
+    final siteYield = _counters.contains('siteInverterTodayWh');
     final siteAc = data?['siteInverterTodayWh'];
     final sitePv = data?['solarTodayWh'];
     String value(num? number, String unit, {int decimals = 2, num scale = 1}) =>
@@ -164,58 +201,59 @@ class DashboardSummary extends StatelessWidget {
         EnergySeries.solar,
         EnergyAccent.solar,
       ),
-      (
-        reading?.atDischargeLimit == true ? 'Batterie · Reserve' : 'Batterie',
-        value(reading?.batteryCharge, '%', decimals: 0, scale: 100),
-        Icons.battery_std_outlined,
-        EnergySeries.charge,
-        EnergyAccent.battery,
-      ),
-      (
-        siteAc == null ? 'AC-Ertrag heute' : 'Wechselrichterertrag heute',
-        value(
-          siteAc ?? data?['inverterTodayWh'],
-          'kWh',
-          decimals: showSiteTotals ? 2 : 1,
-          scale: .001,
+      if (_battery)
+        (
+          reading?.atDischargeLimit == true ? 'Batterie · Reserve' : 'Batterie',
+          value(reading?.batteryCharge, '%', decimals: 0, scale: 100),
+          Icons.battery_std_outlined,
+          EnergySeries.charge,
+          EnergyAccent.battery,
         ),
-        Icons.bolt_outlined,
-        null,
-        EnergyAccent.solar,
-      ),
-      if (showSiteTotals)
-        for (final (label, key, icon, series, accent) in const [
-          (
-            'PV-Erzeugung heute',
-            'solarTodayWh',
-            Icons.wb_sunny_outlined,
-            EnergySeries.solarToday,
-            EnergyAccent.solar,
+      if (siteYield || _counters.contains('inverterTodayWh'))
+        (
+          siteYield ? 'Wechselrichterertrag heute' : 'AC-Ertrag heute',
+          value(
+            siteYield ? siteAc : data?['inverterTodayWh'],
+            'kWh',
+            scale: .001,
           ),
+          Icons.bolt_outlined,
+          null,
+          EnergyAccent.solar,
+        ),
+      for (final (label, key, icon, series, accent) in const [
+        (
+          'PV-Erzeugung heute',
+          'solarTodayWh',
+          Icons.wb_sunny_outlined,
+          EnergySeries.solarToday,
+          EnergyAccent.solar,
+        ),
+        (
+          'Stromverbrauch heute',
+          'homeTodayWh',
+          Icons.home_outlined,
+          EnergySeries.homeToday,
+          EnergyAccent.home,
+        ),
+        (
+          'Netzbezug heute',
+          'gridImportTodayWh',
+          Icons.south_west,
+          EnergySeries.gridImportToday,
+          EnergyAccent.grid,
+        ),
+        (
+          'Einspeisung heute',
+          'gridExportTodayWh',
+          Icons.north_east,
+          EnergySeries.gridExportToday,
+          EnergyAccent.grid,
+        ),
+      ])
+        if (_counters.contains(key))
           (
-            'Stromverbrauch heute',
-            'homeTodayWh',
-            Icons.home_outlined,
-            EnergySeries.homeToday,
-            EnergyAccent.home,
-          ),
-          (
-            'Netzbezug heute',
-            'gridImportTodayWh',
-            Icons.south_west,
-            EnergySeries.gridImportToday,
-            EnergyAccent.grid,
-          ),
-          (
-            'Einspeisung heute',
-            'gridExportTodayWh',
-            Icons.north_east,
-            EnergySeries.gridExportToday,
-            EnergyAccent.grid,
-          ),
-        ])
-          (
-            siteAc != null && series == EnergySeries.solarToday
+            siteYield && series == EnergySeries.solarToday
                 ? 'EMMA-PV-Ertrag heute'
                 : label,
             value(data?[key], 'kWh', scale: .001),
@@ -248,7 +286,7 @@ class DashboardSummary extends StatelessWidget {
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: series != null && onSeries != null
-                            ? () => onSeries!(series)
+                            ? () => onSeries(series)
                             : null,
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -276,7 +314,7 @@ class DashboardSummary extends StatelessWidget {
             );
           },
         ),
-        if (siteAc != null && sitePv != null && showSiteTotals) ...[
+        if (siteAc != null && sitePv != null) ...[
           const SizedBox(height: 8),
           AppText(
             siteAc > sitePv && data?['batteryDischargedTodayWh'] == 0

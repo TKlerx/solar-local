@@ -99,6 +99,111 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('RCT overview shows available daily counters including zero', (
+    tester,
+  ) async {
+    prepare(tester);
+    SharedPreferences.setMockInitialValues({
+      'inverter': ['192.168.10.3', 'SYNTHETIC-DEMO'],
+    });
+    await tester.pumpWidget(
+      RctMonitorApp(
+        read: (_) async => const EnergyReading(
+          serial: 'SYNTHETIC-DEMO',
+          inverterAcWatts: 0,
+          batteryCount: 0,
+          details: {
+            'solarTodayWh': 12500,
+            'homeTodayWh': 13200,
+            'gridImportTodayWh': 4100,
+            'gridExportTodayWh': 0,
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final summary = find.byType(DashboardSummary);
+    for (final text in ['12,50 kWh', '13,20 kWh', '4,10 kWh', '0,00 kWh']) {
+      expect(
+        find.descendant(of: summary, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
+    for (final text in ['Batterie', 'AC-Ertrag heute']) {
+      expect(
+        find.descendant(of: summary, matching: find.text(text)),
+        findsNothing,
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('summary remembers capabilities, not values, per device', (
+    tester,
+  ) async {
+    prepare(tester);
+    Future<void> show(String serial, {int? home, double? charge}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DashboardSummary(
+              reading: EnergyReading(
+                serial: serial,
+                inverterAcWatts: 0,
+                batteryCharge: charge,
+                details: {'homeTodayWh': ?home, 'inverterTodayWh': 1250},
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await show('A', home: 2100, charge: 0);
+    expect(find.text('2.10 kWh'), findsOneWidget);
+    expect(find.text('0 %'), findsOneWidget);
+    await show('A');
+    expect(find.text('Electricity use today'), findsOneWidget);
+    expect(find.text('2.10 kWh'), findsNothing);
+    expect(find.text('—'), findsNWidgets(3));
+    await show('A', home: 0);
+    expect(find.text('0.00 kWh'), findsOneWidget);
+    await show('B');
+    expect(find.text('Electricity use today'), findsNothing);
+    expect(find.text('Battery'), findsNothing);
+    expect(find.text('1.25 kWh'), findsOneWidget);
+  });
+
+  testWidgets('missing site yield never substitutes an individual inverter', (
+    tester,
+  ) async {
+    prepare(tester);
+    for (final total in <int?>[3500, null]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DashboardSummary(
+              reading: EnergyReading(
+                serial: 'SITE',
+                inverterAcWatts: 0,
+                details: {
+                  'siteInverterTodayWh': ?total,
+                  'inverterTodayWh': 1250,
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Inverter yield today'), findsOneWidget);
+      expect(find.text('1.25 kWh'), findsNothing);
+      expect(
+        find.text('3.50 kWh'),
+        total == null ? findsNothing : findsOneWidget,
+      );
+    }
+  });
+
   testWidgets('EMMA counters are not an efficiency measurement', (
     tester,
   ) async {
@@ -109,7 +214,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: DashboardSummary(
-                showSiteTotals: true,
                 reading: EnergyReading(
                   serial: 'SYNTHETIC',
                   inverterAcWatts: 0,
@@ -864,7 +968,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('AC-Ertrag heute'), findsOneWidget);
-        expect(find.text('18,4 kWh'), findsOneWidget);
+        expect(find.text('18,40 kWh'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await preview(tester, 'overview-${dark ? 'dark' : 'light'}');
         await tester.ensureVisible(find.byType(WallboxCard));
