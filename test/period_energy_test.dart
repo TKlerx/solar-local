@@ -52,6 +52,32 @@ void main() {
     expect(evening.complete, isFalse);
   });
 
+  test('a midday reset preserves measured energy through the next day', () {
+    final samples = [
+      _home(DateTime(2026, 5, 4, 12), 5000, 105000),
+      _home(DateTime(2026, 5, 4, 18), 1000, 106000),
+    ];
+    final day = periodEnergy(samples, EnergyMeter.home)!;
+    expect(day.wattHours, 6000);
+    expect(day.complete, isTrue);
+    samples.add(_home(DateTime(2026, 5, 4, 20), 1500, 106500));
+    samples.add(_home(DateTime(2026, 5, 5, 12), 500, 107000));
+    final period = periodEnergy(samples, EnergyMeter.home)!;
+    expect(period.wattHours, 7000);
+    expect(period.complete, isTrue);
+  });
+
+  for (final total in <int?>[null, 1000]) {
+    test('a midday reset without continuity ($total) leaves a gap', () {
+      final result = periodEnergy([
+        _home(DateTime(2026, 5, 4, 12), 5000, 105000),
+        _home(DateTime(2026, 5, 4, 18), 1000, total),
+      ], EnergyMeter.home)!;
+      expect(result.complete, isFalse);
+      expect(result.wattHours, 5000);
+    });
+  }
+
   test('a daily counter that resets late is not counted twice', () {
     final result = periodEnergy([
       _home(DateTime(2026, 5, 4, 23, 55), 5000, 105000),
