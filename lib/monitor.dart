@@ -558,6 +558,40 @@ class Monitor extends ChangeNotifier {
     await connectCandidate(candidate);
   }
 
+  ({EnergyReading reading, bool detected, bool remembered}) _siteScope(
+    EnergyReading reading,
+    InverterConnection config,
+  ) {
+    if (!config.isHuawei ||
+        config.huaweiMode != HuaweiConnectionMode.automatic) {
+      return (reading: reading, detected: false, remembered: false);
+    }
+    final detected =
+        reading.details['emmaIdentified'] == 1 ||
+        reading.details.containsKey('siteInverterWatts');
+    final remembered =
+        config.emmaDetected || connectionFor(reading.serial).emmaDetected;
+    if (remembered && !detected) {
+      // A missing gateway signal is not a switch to direct metering.
+      reading = EnergyReading.fromJson({
+        ...reading.toJson(),
+        'solar': null,
+        'home': null,
+        'grid': null,
+        'battery': null,
+        'charge': null,
+        'details': <String, num>{
+          ...reading.details,
+          'inverterSolarWatts': ?reading.solarWatts,
+          'inverterBatteryWatts': ?reading.batteryWatts,
+          if (reading.batteryCharge case final charge?)
+            'inverterBatteryCharge': charge * 100,
+        },
+      });
+    }
+    return (reading: reading, detected: detected, remembered: remembered);
+  }
+
   Future<bool> _update(
     String address, {
     bool save = false,
@@ -613,34 +647,8 @@ class Monitor extends ChangeNotifier {
             'Bitte prüfen Sie die Adresse unter „Wechselrichter-Adresse ändern“.';
         return false;
       }
-      final automatic =
-          config.isHuawei &&
-          config.huaweiMode == HuaweiConnectionMode.automatic;
-      final site =
-          automatic &&
-          (result.details['emmaIdentified'] == 1 ||
-              result.details.containsKey('siteInverterWatts'));
-      final knownSite =
-          automatic &&
-          (config.emmaDetected || connectionFor(result.serial).emmaDetected);
-      if (knownSite && !site) {
-        // A missing gateway signal is not a switch to direct metering.
-        result = EnergyReading.fromJson({
-          ...result.toJson(),
-          'solar': null,
-          'home': null,
-          'grid': null,
-          'battery': null,
-          'charge': null,
-          'details': <String, num>{
-            ...result.details,
-            'inverterSolarWatts': ?result.solarWatts,
-            'inverterBatteryWatts': ?result.batteryWatts,
-            if (result.batteryCharge case final charge?)
-              'inverterBatteryCharge': charge * 100,
-          },
-        });
-      }
+      final scope = _siteScope(result, config);
+      result = scope.reading;
       // Sequential device reads can straddle the daily counter reset.
       if (started.year != observed.year ||
           started.month != observed.month ||
@@ -661,13 +669,13 @@ class Monitor extends ChangeNotifier {
               ? await _readEndpointMac(device, save: save)
               : null);
       if (_disposed) return false;
-      if (save || mac != null || (site && !config.emmaDetected)) {
+      if (save || mac != null || (scope.detected && !config.emmaDetected)) {
         final previousMac = _profiles[device.serial] == device
             ? connectionFor(device.serial).endpointMac
             : null;
         final savedConfig = config.withEndpointMac(
           mac ?? previousMac,
-          emmaDetected: knownSite || site,
+          emmaDetected: scope.remembered || scope.detected,
         );
         final saved = await _saveReadingProfile(
           device,
