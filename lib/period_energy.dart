@@ -56,31 +56,30 @@ typedef PeriodEnergy = ({
 /// was away. Returns null when the device reports neither counter.
 PeriodEnergy? periodEnergy(List<EnergySample> samples, EnergyMeter meter) {
   final days = <_Day>[];
+  var complete = true;
   for (final sample in samples) {
     final today = meter._today(sample.energy);
     if (today == null) continue;
     final time = sample.time.toLocal();
     final start = DateTime(time.year, time.month, time.day);
     if (days.isEmpty || days.last.start != start) days.add(_Day(start));
-    final total = meter._total(sample.energy);
-    days.last
-      ..last = time
-      ..today = today;
-    if (total != null) days.last.totalAtStart = total - today;
+    final day = days.last;
+    day.add(time, today, meter._total(sample.energy));
+    if (day.hasGap) complete = false;
   }
   if (days.isEmpty) return _lifetimeDifference(samples, meter);
 
   var wattHours = days.first.today;
-  var complete = true;
   for (var index = 1; index < days.length; index++) {
     final previous = days[index - 1];
     final day = days[index];
     wattHours += day.today;
     final before = previous.totalAtEnd;
     final after = day.totalAtEnd;
-    if (before != null && after != null && after >= before) {
+    final start = day.totalAtStart;
+    if (before != null && after != null && start != null && after >= before) {
       // Negative if the device still reported the previous day's counter.
-      wattHours += day.totalAtStart! - before;
+      wattHours += start - before;
     } else if (previous.end != day.start ||
         previous.end.difference(previous.last) > _dayEndTolerance) {
       complete = false;
@@ -103,12 +102,33 @@ class _Day {
 
   final DateTime start;
   late DateTime last;
-  late double today;
+  double today = 0;
+  double _previousDaily = 0;
+  bool hasGap = false;
   double? totalAtStart;
+  double? totalAtEnd;
+
+  void add(DateTime time, double daily, double? total) {
+    final before = totalAtEnd;
+    final delta = daily - _previousDaily;
+    if (delta < 0) {
+      // Only a continuous lifetime meter can bridge an intraday reset.
+      // Otherwise retain the known subtotal and resume at the new reading.
+      if (before != null && total != null && total >= before) {
+        today += total - before;
+      } else {
+        hasGap = true;
+      }
+    } else {
+      today += delta;
+    }
+    last = time;
+    _previousDaily = daily;
+    totalAtEnd = total ?? (before == null || delta < 0 ? null : before + delta);
+    if (!hasGap && total != null) totalAtStart = total - today;
+  }
 
   DateTime get end => DateTime(start.year, start.month, start.day + 1);
-
-  double? get totalAtEnd => totalAtStart == null ? null : totalAtStart! + today;
 }
 
 /// RCT inverters have no daily battery counters, so only the energy since the
