@@ -247,11 +247,31 @@ def exercise(device, name=None):
                     *options,
                     TEST,
                 ]
-                require_ownership()
-                with process(command, cwd=ROOT) as flutter:
-                    installation_attempted = True
-                    if flutter.wait(timeout=900):
-                        raise subprocess.CalledProcessError(flutter.returncode, command)
+                for attempt in range(2):
+                    require_ownership()
+                    with tempfile.TemporaryFile() as log:
+                        with process(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT) as flutter:
+                            installation_attempted = True
+                            try:
+                                status = flutter.wait(timeout=900)
+                            finally:
+                                log.seek(0)
+                                output = log.read().decode(errors="replace")
+                                print(output, flush=True)
+                    if not status:
+                        return
+                    # DDS is required by Flutter's integration-test VM proxy.
+                    # Only retry a loader failure, never an app assertion.
+                    if attempt or not re.search(
+                        r'Failed to load "[^"]*live_monitor_test\.dart": Failed to start Dart Development Service',
+                        output,
+                    ):
+                        raise subprocess.CalledProcessError(status, command)
+                    print("DDS failed during test loading; retrying this phase once", flush=True)
+                    require_ownership()
+                    subprocess.run(
+                        [*adb, "shell", "am", "force-stop", APP_ID], check=True, timeout=15
+                    )
 
             run_phase()
             require_ownership()

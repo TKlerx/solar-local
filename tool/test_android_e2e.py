@@ -42,8 +42,48 @@ class AndroidRunnerTest(unittest.TestCase):
         self.assertEqual([cmd[0] for cmd in commands], ["uvx", "flutter", "flutter"])
         self.assertIn("--offline", commands[0])
         self.assertEqual(commands[1][3], "emulator-5554")
+        for phase in commands[1:]:
+            self.assertNotIn("--no-dds", phase)
+            self.assertIn("--no-uninstall", phase)
+            self.assertEqual(phase[-1], runner.TEST)
         self.assertIn("--dart-define=RCT_RESTORE_SETUP=true", commands[2])
         self.assertFalse(any("kill" in c.args[0] for c in self.adb.call_args_list))
+
+    def phase_results(self, *outputs):
+        child = self.process.return_value.__enter__.return_value
+        results = iter(outputs)
+
+        def wait(timeout):
+            output = next(results)
+            if output:
+                self.process.call_args.kwargs['stdout'].write(output)
+                child.returncode = 1
+                return 1
+            return 0
+
+        child.wait.side_effect = wait
+
+    dds_error = b'Failed to load "live_monitor_test.dart": Failed to start Dart Development Service\n'
+
+    def test_dds_failure_retries_restore_only_once(self):
+        self.phase_results(None, self.dds_error, None)
+        self.invoke('emulator-5554')
+        commands = [c.args[0] for c in self.process.call_args_list]
+        self.assertEqual(len(commands), 4)
+        self.assertEqual(commands[2], commands[3])
+        self.assertIn('--dart-define=RCT_RESTORE_SETUP=true', commands[3])
+
+    def test_second_dds_failure_is_fatal(self):
+        self.phase_results(None, self.dds_error, self.dds_error)
+        with self.assertRaises(runner.subprocess.CalledProcessError):
+            self.invoke('emulator-5554')
+        self.assertEqual(self.process.call_count, 4)
+
+    def test_assertion_failure_is_fatal_without_retry(self):
+        self.phase_results(None, b'Expected: zero watts')
+        with self.assertRaises(runner.subprocess.CalledProcessError):
+            self.invoke('emulator-5554')
+        self.assertEqual(self.process.call_count, 3)
 
     def explicit_run(self, event=None):
         # A serial can point to another AVD after a disconnect. The replacement
