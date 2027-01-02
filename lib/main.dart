@@ -749,8 +749,11 @@ class _MonitorPageState extends State<_MonitorPage> {
                           ),
                           const SizedBox(height: 12),
                           DashboardSummary(
+                            key: ValueKey((
+                              _monitor.address,
+                              _monitor.connection,
+                            )),
                             reading: reading?.energy,
-                            showSiteTotals: _monitor.connection.isHuawei,
                             onSeries: widget.archive == null
                                 ? null
                                 : _openHistory,

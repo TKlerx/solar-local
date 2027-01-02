@@ -83,6 +83,12 @@ void main() {
     }
   });
 
+  testWidgets('a measured SOC rules out a no-battery claim', (tester) async {
+    await _show(tester, count: 0, charge: 0);
+    expect(find.text('0 %'), findsOneWidget);
+    expect(find.text('Kein Speicher'), findsNothing);
+  });
+
   testWidgets('idle, full, missing and absent RCT readings stay distinct', (
     tester,
   ) async {
