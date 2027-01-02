@@ -30,7 +30,7 @@ void main() {
           locale: const Locale('de'),
           supportedLocales: const [Locale('de')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: HistoryPage(archive: _ExampleArchive(sample), serial: 'TEST'),
+          home: HistoryPage(archive: _ExampleArchive([sample]), serial: 'TEST'),
         ),
       );
       await tester.pumpAndSettle();
@@ -49,6 +49,61 @@ void main() {
       expect(find.text('28,5 °C'), findsOneWidget);
     },
   );
+
+  for (final measured in [true, false]) {
+    testWidgets(
+      'yesterday details ${measured ? 'follow the last measured point' : 'hide for a missing series'}',
+      (tester) async {
+        final now = DateTime.now();
+        final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
+        final current = (
+          time: now,
+          energy: const EnergyReading(serial: 'TEST', inverterAcWatts: 900),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HistoryPage.demo(
+              current: current,
+              demoSamples: [
+                if (measured)
+                  (
+                    time: yesterday,
+                    energy: const EnergyReading(
+                      serial: 'TEST',
+                      inverterAcWatts: 215,
+                      solarWatts: 250,
+                    ),
+                  ),
+                (
+                  time: yesterday.add(const Duration(minutes: 5)),
+                  energy: const EnergyReading(
+                    serial: 'TEST',
+                    inverterAcWatts: 310,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final details = find.byType(LiveDetails);
+        expect(tester.widget<LiveDetails>(details).measuredAt, now);
+        await tester.tap(find.text('Today').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Yesterday').last);
+        await tester.pumpAndSettle();
+        if (measured) {
+          expect(find.text('250 W'), findsOneWidget);
+          final sample = tester.widget<LiveDetails>(details);
+          expect(sample.measuredAt, yesterday);
+          expect(sample.reading.inverterAcWatts, 215);
+        } else {
+          expect(find.text('No readings in this period.'), findsOneWidget);
+          expect(details, findsNothing);
+        }
+      },
+    );
+  }
 
   for (final (series, values, positiveLabel) in [
     (EnergySeries.grid, [1500.0, -500.0], '500 W Einspeisung'),
@@ -155,6 +210,38 @@ void main() {
     expect(current().solarWatts, 0);
     expect(current().gridWatts, 0);
     expect(current().batteryWatts, 1875);
+  });
+
+  testWidgets('details retain the same tenths as dashboard and history', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LiveDetails(
+              reading: EnergyReading(
+                serial: 'TEST',
+                inverterAcWatts: 0,
+                batteryCount: 0,
+                details: {
+                  'siteInverterTodayWh': 10000,
+                  'gridExportTodayWh': 3990,
+                  'homeTodayWh': 10000,
+                  'gridImportTodayWh': 2490,
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('More measurements'));
+    await tester.pumpAndSettle();
+    expect(find.text('60.1 %'), findsOneWidget);
+    expect(find.text('75.1 %'), findsOneWidget);
+    expect(EnergySeries.selfConsumption.decimals, 1);
+    expect(EnergySeries.selfSufficiency.decimals, 1);
   });
 
   testWidgets('details label the daily PV reading and keep measured zero', (
@@ -416,20 +503,20 @@ void main() {
 }
 
 class _ExampleArchive extends EnergyArchive {
-  _ExampleArchive(this.sample);
+  _ExampleArchive(this.samples);
 
-  final EnergySample sample;
-
-  @override
-  Future<List<String>> devices() async => [sample.energy.serial];
+  final List<EnergySample> samples;
 
   @override
-  Future<EnergySample?> latest(String serial) async => sample;
+  Future<List<String>> devices() async => [samples.last.energy.serial];
+
+  @override
+  Future<EnergySample?> latest(String serial) async => samples.last;
 
   @override
   Future<List<EnergySample>> between(
     String serial, {
     DateTime? from,
     DateTime? until,
-  }) async => [sample];
+  }) async => samples;
 }

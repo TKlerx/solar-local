@@ -28,6 +28,7 @@ class Monitor extends ChangeNotifier {
     this._huaweiRead = readHuaweiEnergyFlow,
     this.readNeighbors,
     this.archive,
+    this._now = DateTime.now,
   }) : _discover = discover ?? discoverInverters,
        _discoverEnergy =
            discoverEnergy ??
@@ -44,6 +45,7 @@ class Monitor extends ChangeNotifier {
   final EnergyInverterDiscovery? _discoverEnergy;
   final EndpointNeighborReader? readNeighbors;
   final EnergyArchive? archive;
+  final DateTime Function() _now;
   InverterCandidate? _device;
   final Map<String, InverterCandidate> _profiles = {};
   StreamSubscription<DiscoveredInverter>? _search;
@@ -362,7 +364,7 @@ class Monitor extends ChangeNotifier {
         // Check the shared archive while holding the device read lock.
         final latest = await archive!.latest(device.serial);
         if (latest != null &&
-            DateTime.now().difference(latest.time) < EnergyArchive.resolution) {
+            _now().difference(latest.time) < EnergyArchive.resolution) {
           return false;
         }
         final wifi = await currentWifi();
@@ -556,6 +558,40 @@ class Monitor extends ChangeNotifier {
     await connectCandidate(candidate);
   }
 
+  ({EnergyReading reading, bool detected, bool remembered}) _siteScope(
+    EnergyReading reading,
+    InverterConnection config,
+  ) {
+    if (!config.isHuawei ||
+        config.huaweiMode != HuaweiConnectionMode.automatic) {
+      return (reading: reading, detected: false, remembered: false);
+    }
+    final detected =
+        reading.details['emmaIdentified'] == 1 ||
+        reading.details.containsKey('siteInverterWatts');
+    final remembered =
+        config.emmaDetected || connectionFor(reading.serial).emmaDetected;
+    if (remembered && !detected) {
+      // A missing gateway signal is not a switch to direct metering.
+      reading = EnergyReading.fromJson({
+        ...reading.toJson(),
+        'solar': null,
+        'home': null,
+        'grid': null,
+        'battery': null,
+        'charge': null,
+        'details': <String, num>{
+          ...reading.details,
+          'inverterSolarWatts': ?reading.solarWatts,
+          'inverterBatteryWatts': ?reading.batteryWatts,
+          if (reading.batteryCharge case final charge?)
+            'inverterBatteryCharge': charge * 100,
+        },
+      });
+    }
+    return (reading: reading, detected: detected, remembered: remembered);
+  }
+
   Future<bool> _update(
     String address, {
     bool save = false,
@@ -592,7 +628,8 @@ class Monitor extends ChangeNotifier {
         config,
         background: beforeBackgroundRead != null,
       );
-      final result = config.isHuawei
+      final started = _now().toLocal();
+      var result = config.isHuawei
           ? await _huaweiRead(
               address,
               port: config.port,
@@ -600,6 +637,7 @@ class Monitor extends ChangeNotifier {
               mode: config.huaweiMode,
             )
           : await _read(address);
+      final observed = _now().toLocal();
       if (_disposed) return false;
       final requiredSerial = save ? expectedSerial : _device?.serial;
       if (requiredSerial != null && result.serial != requiredSerial) {
@@ -608,6 +646,18 @@ class Monitor extends ChangeNotifier {
             'Hier antwortet ein anderer Wechselrichter. '
             'Bitte prüfen Sie die Adresse unter „Wechselrichter-Adresse ändern“.';
         return false;
+      }
+      final scope = _siteScope(result, config);
+      result = scope.reading;
+      // Sequential device reads can straddle the daily counter reset.
+      if (started.year != observed.year ||
+          started.month != observed.month ||
+          started.day != observed.day) {
+        result = EnergyReading.fromJson({
+          ...result.toJson(),
+          'details': Map.of(result.details)
+            ..removeWhere((key, _) => key.endsWith('TodayWh')),
+        });
       }
       await logRead?.call(result, null);
       if (_disposed) return false;
@@ -619,11 +669,14 @@ class Monitor extends ChangeNotifier {
               ? await _readEndpointMac(device, save: save)
               : null);
       if (_disposed) return false;
-      if (save || mac != null) {
+      if (save || mac != null || (scope.detected && !config.emmaDetected)) {
         final previousMac = _profiles[device.serial] == device
             ? connectionFor(device.serial).endpointMac
             : null;
-        final savedConfig = config.withEndpointMac(mac ?? previousMac);
+        final savedConfig = config.withEndpointMac(
+          mac ?? previousMac,
+          emmaDetected: scope.remembered || scope.detected,
+        );
         final saved = await _saveReadingProfile(
           device,
           savedConfig,
@@ -635,7 +688,7 @@ class Monitor extends ChangeNotifier {
         }
         if (_disposed) return false;
       }
-      final sample = (energy: result, time: DateTime.now());
+      final sample = (energy: result, time: observed);
       reading = sample;
       _readInSession = true;
       error = null;

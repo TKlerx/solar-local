@@ -15,7 +15,7 @@ void main() {
           final home = reading.homeWatts!;
           final grid = reading.gridWatts!;
           final battery = reading.batteryWatts ?? 0;
-          expect(home, closeTo(reading.inverterAcWatts + grid, .000001));
+          expect(home, closeTo(reading.inverterAcWatts! + grid, .000001));
           expect(
             reading.inverterAcWatts,
             closeTo((solar + battery) * .96, .000001),

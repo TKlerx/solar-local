@@ -20,7 +20,10 @@ class LiveDetails extends StatelessWidget {
       reading.deviceName == 'Huawei EMMA'
           ? 'AC-Leistung der Anlage'
           : 'Leistung am Wechselrichter',
-      '${context.number(reading.inverterAcWatts)} W',
+      switch (reading.inverterAcWatts) {
+        final watts? => '${context.number(watts)} W',
+        null => '—',
+      },
       EnergyAccent.solar,
     ));
     void add(
@@ -59,7 +62,11 @@ class LiveDetails extends StatelessWidget {
       EnergySeries.selfConsumption,
     ]) {
       if (series.value(reading) case final value?) {
-        rows.add((series.label, '${context.number(value)} %', null));
+        rows.add((
+          series.label,
+          '${context.number(value, decimals: series.decimals)} %',
+          null,
+        ));
       }
     }
     add('Netzbezug gesamt', 'gridImportTotalWh', 'kWh', divisor: 1000);

@@ -449,6 +449,10 @@ const _english = {
   'Einspeisung heute': 'Grid export today',
   'Autarkie (Schätzung)': 'Self-sufficiency (estimate)',
   'Eigenverbrauch (Schätzung)': 'Self-consumption (estimate)',
+  'Erzeugung abzüglich Einspeisung, geteilt durch Erzeugung. Speicherentladung ins Netz und Umwandlungsverluste können die Schätzung verfälschen.':
+      'Generation minus grid exports, divided by generation. This estimate can be affected by battery exports and conversion losses.',
+  'Verbrauch abzüglich Netzbezug, geteilt durch Verbrauch. Netzladung kann die Schätzung senken. Auch 100 % schließen Netzstrom aus dem Speicher von Vortagen nicht aus.':
+      'Consumption minus grid imports, divided by consumption. Battery charging from the grid can lower this estimate. Even 100% can include grid energy stored on previous days.',
   'Netzbezug gesamt': 'Total grid import',
   'Einspeisung gesamt': 'Total grid export',
   'Haus gesamt': 'Total household energy',

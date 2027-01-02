@@ -145,6 +145,30 @@ class DashboardSummary extends StatefulWidget {
 }
 
 class _DashboardSummaryState extends State<DashboardSummary> {
+  static const _estimates = {
+    EnergySeries.selfConsumption:
+        'Erzeugung abzüglich Einspeisung, geteilt durch Erzeugung. Speicherentladung ins Netz und Umwandlungsverluste können die Schätzung verfälschen.',
+    EnergySeries.selfSufficiency:
+        'Verbrauch abzüglich Netzbezug, geteilt durch Verbrauch. Netzladung kann die Schätzung senken. Auch 100 % schließen Netzstrom aus dem Speicher von Vortagen nicht aus.',
+  };
+
+  void _explain(EnergySeries series) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: AppText(series.label),
+        content: AppText(_estimates[series]!),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Keep the card layout during partial reads, never the previous values.
   final _counters = <String>{};
   bool _battery = false;
@@ -261,6 +285,18 @@ class _DashboardSummaryState extends State<DashboardSummary> {
             series,
             accent,
           ),
+      if (reading != null)
+        for (final series in _estimates.keys)
+          if (series.value(reading) case final percent?)
+            (
+              series.label,
+              value(percent, '%', decimals: series.decimals),
+              Icons.info_outline,
+              series,
+              series == EnergySeries.selfConsumption
+                  ? EnergyAccent.solar
+                  : EnergyAccent.home,
+            ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,7 +321,9 @@ class _DashboardSummaryState extends State<DashboardSummary> {
                       margin: EdgeInsets.zero,
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: series != null && onSeries != null
+                        onTap: series != null && _estimates.containsKey(series)
+                            ? () => _explain(series)
+                            : series != null && onSeries != null
                             ? () => onSeries(series)
                             : null,
                         child: Padding(

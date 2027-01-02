@@ -8,6 +8,7 @@ enum HuaweiConnectionMode { automatic, direct, emma }
 class InverterConnection {
   const InverterConnection({
     this.manufacturer = InverterManufacturer.rct,
+    this.emmaDetected = false,
     this.port = 8899,
     this.unitId = 1,
     this.huaweiMode = HuaweiConnectionMode.automatic,
@@ -15,6 +16,7 @@ class InverterConnection {
   });
 
   const InverterConnection.huawei({
+    this.emmaDetected = false,
     this.port = 502,
     this.unitId = 1,
     this.huaweiMode = HuaweiConnectionMode.automatic,
@@ -22,6 +24,7 @@ class InverterConnection {
   }) : manufacturer = InverterManufacturer.huawei;
 
   final InverterManufacturer manufacturer;
+  final bool emmaDetected;
   final int port;
   final int unitId;
   final HuaweiConnectionMode huaweiMode;
@@ -45,16 +48,19 @@ class InverterConnection {
     'port': port,
     'unitId': unitId,
     if (isHuawei) 'huaweiMode': huaweiMode.name,
+    if (emmaDetected) 'emmaDetected': true,
     'endpointMac': ?endpointMac,
   };
 
-  InverterConnection withEndpointMac(String? mac) => InverterConnection(
-    manufacturer: manufacturer,
-    port: port,
-    unitId: unitId,
-    huaweiMode: huaweiMode,
-    endpointMac: mac,
-  );
+  InverterConnection withEndpointMac(String? mac, {bool? emmaDetected}) =>
+      InverterConnection(
+        emmaDetected: emmaDetected ?? this.emmaDetected,
+        manufacturer: manufacturer,
+        port: port,
+        unitId: unitId,
+        huaweiMode: huaweiMode,
+        endpointMac: mac,
+      );
 
   factory InverterConnection.fromJson(Map data) {
     final name = data['manufacturer'] ?? 'rct';
@@ -75,6 +81,10 @@ class InverterConnection {
       throw const FormatException('Invalid inverter connection');
     }
     final result = InverterConnection(
+      emmaDetected:
+          manufacturer == InverterManufacturer.huawei &&
+          mode == HuaweiConnectionMode.automatic &&
+          data['emmaDetected'] == true,
       manufacturer: manufacturer,
       port: port,
       unitId: unit,

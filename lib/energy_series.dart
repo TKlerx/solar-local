@@ -32,8 +32,8 @@ enum EnergySeries {
   homeToday('Stromverbrauch heute', 'kWh', 'kilowatt_hours', decimals: 2),
   gridImportToday('Netzbezug heute', 'kWh', 'kilowatt_hours', decimals: 2),
   gridExportToday('Einspeisung heute', 'kWh', 'kilowatt_hours', decimals: 2),
-  selfSufficiency('Autarkie (Schätzung)', '%', 'percent'),
-  selfConsumption('Eigenverbrauch (Schätzung)', '%', 'percent');
+  selfSufficiency('Autarkie (Schätzung)', '%', 'percent', decimals: 1),
+  selfConsumption('Eigenverbrauch (Schätzung)', '%', 'percent', decimals: 1);
 
   const EnergySeries(this.label, this.unit, this.csvUnit, {this.decimals = 0});
 
@@ -90,22 +90,41 @@ enum EnergySeries {
         details['gridImportTodayWh'],
       ),
       selfConsumption => _ratio(
-        details['solarTodayWh'],
+        _generationEstimate(reading),
         details['gridExportTodayWh'],
       ),
     };
   }
 
   static double? _kwh(num? value) =>
-      value == null || value < 0 ? null : value / 1000;
+      value == null || !value.isFinite || value < 0 ? null : value / 1000;
 
   static double? _positive(double? watts, {bool reverse = false}) =>
       watts == null ? null : math.max(0, reverse ? -watts : watts);
 
+  static num? _generationEstimate(EnergyReading reading) {
+    final details = reading.details;
+    final charged = details['batteryChargedTodayWh'];
+    final discharged = details['batteryDischargedTodayWh'];
+    // A full day-to-date zero pair is evidence about flows, not installation.
+    final noStorageFlow =
+        charged == 0 && discharged == 0 ||
+        reading.batteryCount == 0 && charged == null && discharged == null;
+    if (noStorageFlow && details.containsKey('siteInverterTodayWh')) {
+      return details['siteInverterTodayWh'];
+    }
+    // Legacy PV-based estimate, never substitute an individual AC counter.
+    return details['solarTodayWh'];
+  }
+
+  // Daily storage and grid totals do not establish simultaneous flows.
+  // These are estimates, not evidence of where stored energy came from.
   static double? _ratio(num? total, num? external) =>
       total == null ||
+          !total.isFinite ||
           total <= 0 ||
           external == null ||
+          !external.isFinite ||
           external < 0 ||
           external > total
       ? null

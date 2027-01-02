@@ -99,6 +99,49 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('daily estimates explain storage limitations on tap', (
+    tester,
+  ) async {
+    prepare(tester);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DashboardSummary(
+              reading: EnergyReading(
+                serial: 'TEST',
+                inverterAcWatts: 0,
+                details: {
+                  'solarTodayWh': 10000,
+                  'gridExportTodayWh': 4000,
+                  'homeTodayWh': 8000,
+                  'gridImportTodayWh': 2000,
+                  'batteryChargedTodayWh': 1500,
+                  'batteryDischargedTodayWh': 500,
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final (label, percent, explanation) in [
+      ('Self-consumption (estimate)', '60.0 %', 'battery exports'),
+      ('Self-sufficiency (estimate)', '75.0 %', 'charging from the grid'),
+    ]) {
+      expect(find.text(percent), findsOneWidget);
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(explanation), findsOneWidget);
+      if (label.startsWith('Self-sufficiency')) {
+        expect(find.textContaining('previous days'), findsOneWidget);
+      }
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('RCT overview shows available daily counters including zero', (
     tester,
   ) async {
@@ -123,6 +166,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final summary = find.byType(DashboardSummary);
+    expect(find.text('Eigenverbrauch (Schätzung)'), findsOneWidget);
+    expect(find.text('100,0 %'), findsOneWidget);
+    expect(find.text('Autarkie (Schätzung)'), findsOneWidget);
+    expect(find.text('68,9 %'), findsOneWidget);
     for (final text in ['12,50 kWh', '13,20 kWh', '4,10 kWh', '0,00 kWh']) {
       expect(
         find.descendant(of: summary, matching: find.text(text)),
