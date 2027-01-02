@@ -15,6 +15,7 @@ import 'inverter_discovery.dart';
 import 'inverter_connection.dart';
 import 'huawei_client.dart';
 import 'home_wifi.dart';
+import 'modbus_tcp.dart';
 
 typedef InverterReader = Future<EnergyReading> Function(String address);
 typedef _WifiSampling = ({Set<HomeWifi> points, bool enabled});
@@ -649,23 +650,44 @@ class Monitor extends ChangeNotifier {
       return true;
     } on SocketException catch (exception) {
       await logRead?.call(null, 'connection');
-      // Android uses the Linux error number for a refused TCP connection.
-      error = config.isHuawei && exception.osError?.errorCode == 111
-          ? 'Der Modbus-TCP-Port lehnt die Verbindung ab. '
-                'Prüfen Sie in FusionSolar, ob Modbus TCP am Wechselrichter, '
-                'Smart Dongle oder EMMA aktiviert ist.'
-          : 'Keine Verbindung zur Anlage. Prüfen Sie das Heim-WLAN '
-                'und die aktuelle IP-Adresse im Router. Versuchen Sie es erneut.';
+      // Android/Linux errno and Windows Winsock codes, respectively.
+      error = switch (config.isHuawei ? exception.osError?.errorCode : null) {
+        111 || 10061 =>
+          'Der Modbus-TCP-Port lehnt die Verbindung ab. '
+              'Prüfen Sie in FusionSolar, ob Modbus TCP am Wechselrichter, '
+              'Smart Dongle oder EMMA aktiviert ist.',
+        101 || 113 || 10051 || 10065 =>
+          'Die Anlage ist im Netzwerk nicht erreichbar. '
+              'Prüfen Sie Heim-WLAN und IP-Adresse im Router.',
+        110 || 10060 =>
+          'Zeitüberschreitung beim Verbindungsaufbau. '
+              'Prüfen Sie IP-Adresse und Port. Testen Sie im Mesh einen anderen WLAN-Zugangspunkt.',
+        _ =>
+          'Keine Verbindung zur Anlage. Prüfen Sie das Heim-WLAN '
+              'und die aktuelle IP-Adresse im Router. Versuchen Sie es erneut.',
+      };
     } on TimeoutException {
       await logRead?.call(null, 'timeout');
+      error = config.isHuawei
+          ? 'Keine rechtzeitige Modbus-Antwort. Prüfen Sie die Unit-ID und den Gerätestatus.'
+          : 'Der Wechselrichter antwortet nicht. Prüfen Sie das Heim-WLAN, '
+                'den Gerätestatus und die IP-Adresse. Versuchen Sie es erneut.';
+    } on ModbusReadException catch (exception) {
+      await logRead?.call(null, 'readFailed');
       error =
-          'Der Wechselrichter antwortet nicht. Prüfen Sie das Heim-WLAN, '
-          'den Gerätestatus und die IP-Adresse. Versuchen Sie es erneut.';
-    } on FormatException {
+          'Modbus-Fehler ${exception.code}: Das Gerät hat die Abfrage abgelehnt. '
+          'Prüfen Sie Verbindungsart und Unit-ID.';
+    } on UnsupportedHuaweiModel {
       await logRead?.call(null, 'invalidResponse');
       error =
-          'Die Anlage sendet keine lesbaren Messwerte. '
-          'Bitte prüfen Sie Hersteller, Geräteadresse und Verbindungseinstellungen.';
+          'Dieses Modell wird für die gewählte Verbindung nicht unterstützt. '
+          'Prüfen Sie die Auswahl zwischen SUN2000 und EMMA sowie die Unit-ID.';
+    } on FormatException {
+      await logRead?.call(null, 'invalidResponse');
+      error = config.isHuawei
+          ? 'Ungültige Modbus-Antwort. Prüfen Sie Port und Protokoll des Geräts.'
+          : 'Die Anlage sendet keine lesbaren Messwerte. '
+                'Bitte prüfen Sie Hersteller, Geräteadresse und Verbindungseinstellungen.';
     } on Exception {
       await logRead?.call(null, 'readFailed');
       error = 'Die Daten konnten nicht abgerufen werden.';

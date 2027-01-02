@@ -99,6 +99,43 @@ Future<void> preview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('EMMA counters are not an efficiency measurement', (
+    tester,
+  ) async {
+    prepare(tester);
+    for (final discharge in <int?>[0, null, 800]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DashboardSummary(
+                showSiteTotals: true,
+                reading: EnergyReading(
+                  serial: 'SYNTHETIC',
+                  inverterAcWatts: 0,
+                  details: {
+                    'siteInverterTodayWh': 4700,
+                    'solarTodayWh': 4200,
+                    'batteryDischargedTodayWh': ?discharge,
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('4.70 kWh'), findsOneWidget);
+      expect(find.text('4.20 kWh'), findsOneWidget);
+      expect(find.text('Inverter yield today'), findsOneWidget);
+      expect(find.text('EMMA PV yield today'), findsOneWidget);
+      expect(find.textContaining('efficiency'), findsOneWidget);
+      expect(
+        find.textContaining('no battery discharge'),
+        discharge == 0 ? findsOneWidget : findsNothing,
+      );
+      expect(find.textContaining('includes battery'), findsNothing);
+    }
+  });
   testWidgets('diagnostic rotation permits export and clearing while enabled', (
     tester,
   ) async {

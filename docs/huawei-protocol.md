@@ -8,7 +8,26 @@ Huawei wird per lokaler IP eingerichtet. Bei freigegebenem Modbus TCP erlaubt **
 
 Die Suche prüft nach einer SUN2000-Kennung am selben Anschluss zusätzlich die Geräteadresse 2. Gleiche Seriennummern erscheinen pro Anschluss nur einmal. EMMA liefert die Anlage über ihre eigene Geräteliste. Die Erkennung zweier direkter Geräte wurde mit synthetischen Modbus-Antworten in `test/inverter_discovery_test.dart` geprüft.
 
+## Fehler bei der Huawei-Verbindung eingrenzen
+
+| Meldung | Was prüfen? |
+| --- | --- |
+| Nicht erreichbar oder Zeitüberschreitung beim Verbindungsaufbau | IP-Adresse im Router, Heim-WLAN statt Gastnetz und Port prüfen. Ein Timeout allein belegt weder einen ARP-Fehler noch eine gesperrte Schnittstelle. |
+| Port lehnt die Verbindung ab | Lokalen Modbus-TCP-Port und Freigabe in FusionSolar prüfen. |
+| Keine rechtzeitige Modbus-Antwort | Unit-ID und Gerätestatus prüfen. Für EMMA die Verbindungsart **Über Huawei EMMA** wählen. |
+| Modell nicht unterstützt | Die lesbare Modellkennung passt nicht zur Auswahl. SUN2000 und EMMA sowie die Unit-ID abgleichen. |
+| Ungültige Modbus-Antwort | Prüfen, ob der Anschluss das erwartete Modbus TCP ohne TLS liefert. Auch unvollständige Antworten oder ungültige Messwerte sind möglich. |
+| Modbus-Fehler mit Nummer | Das Gerät hat mit einem Fehlercode geantwortet. Verbindungsart und Unit-ID prüfen und den Code bei Rückfragen angeben. |
+
+### EMMA im Mesh: LAN funktioniert, WLAN nicht
+
+In der Mesh-Übersicht prüfen, an welchem Zugangspunkt EMMA und das lesende Gerät angemeldet sind. Wenn möglich, dieselbe lokale Abfrage über LAN und WLAN vergleichen. Im selben IPv4-Subnetz kann Windows direkt nach einem fehlgeschlagenen Versuch mit `Get-NetNeighbor -IPAddress <EMMA-IP>` zeigen, ob die lokale Adressauflösung (ARP) funktioniert hat. `Unreachable` ohne gültige MAC-Adresse lokalisiert das Problem vor der Modbus-Abfrage. Testweise einen anderen Zugangspunkt nutzen und mit unveränderter Zieladresse erneut verbinden.
+
+**Einzelbeobachtung:** Bei einer EMMA-A02 (SmartHEMS V100R025C00SPC142) an einer FRITZ!Box 5530 Fiber (FRITZ!OS 8.25) funktionierte die Adressauflösung über LAN, unter Windows im WLAN zunächst nicht. Nach dem Wechsel der EMMA zu einem Mesh-Repeater gelangen die automatische Adressauflösung unter Windows und Live-Abfragen unter Windows und Android ohne statischen ARP-Eintrag. Ob der andere Funkweg oder die Neuanmeldung ausschlaggebend war, ist ungeklärt. Das ist kein Nachweis eines allgemeinen Firmwarefehlers.
+
 ## EMMA-Anlagenwerte
+
+Das [SmartHEMS-Registerhandbuch V100R025C00SPC100, S. 6](https://www.photovoltaikforum.com/core/file-download/514695/) nennt 30342 „Inverter energy yield today“ und 30346 „PV yield today“. Beide Zähler sind U32 mit Faktor 0,01 kWh. 30346 ist nicht als gemessene DC-Eingangsenergie definiert. Aus dem Quotienten lässt sich daher kein Wirkungsgrad ableiten. Im Tagesvergleich ohne weitere Erzeuger kann Verbrauch − Netzbezug + Einspeisung als Plausibilitätsprüfung dienen, nicht als Ersatz für einen fehlenden Zähler. Bei höherem Wechselrichterertrag und gemeldeter Nullentladung bleibt die Differenz ungeklärt; fehlende Speicherdaten sind keine Nullmessung.
 
 Die App liest Anlagenwerte per FC03 und fragt die Geräteliste mit FC2B/0E ab. Sie übernimmt aktuelle PV-, Haus-, Netz- und Speicherleistung (30354–30361), bevorzugt die Netzleistung des eingebauten Zählers (31657), verwendet positiven Netzbezug und rechnet die Batterieleistung auf positive Entladung um. Für Tages- und Gesamtenergien verwendet sie die PV-, AC-, Netz-, Speicher- und Verbrauchszähler von EMMA. Ein gemeldeter Haus-Gesamtwert unter dem Tageswert bleibt als Rohwert in den technischen Details gekennzeichnet. Bei expliziter EMMA-Verbindung liest die App die Leistungen und Tageserträge der erkannten SUN2000 zusätzlich einzeln.
 

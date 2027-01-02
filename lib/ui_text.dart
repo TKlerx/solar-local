@@ -352,9 +352,12 @@ const _english = {
   'Reserve': 'Reserve',
   'Batterie · Reserve': 'Battery · Reserve',
   'Entladegrenze': 'Discharge limit',
-  'AC-Ausgang heute': 'AC output today',
-  'Der AC-Ausgang kann auch Batteriestrom enthalten. Der Verbrauch kommt direkt vom EMMA-Tageszähler.':
-      'AC output can include battery power. Consumption comes directly from EMMA’s daily counter.',
+  'Wechselrichterertrag heute': 'Inverter yield today',
+  'EMMA-PV-Ertrag heute': 'EMMA PV yield today',
+  'EMMA meldet heute keine Batterieentladung. Die beiden Ertragszähler erklären die Differenz nicht und zeigen keinen Wirkungsgrad.':
+      'EMMA reports no battery discharge today. The two counters do not explain the difference or measure inverter efficiency.',
+  'EMMA zählt Wechselrichter- und PV-Ertrag getrennt. Ihr Verhältnis ist kein Wirkungsgrad.':
+      'EMMA reports inverter and PV yield separately. Their ratio is not inverter efficiency.',
   'Ruht': 'Idle',
   'Voll': 'Full',
   'Nicht verfügbar': 'Unavailable',
