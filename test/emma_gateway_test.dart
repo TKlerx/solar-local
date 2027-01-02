@@ -9,6 +9,153 @@ import 'support/emma_gateway.dart';
 import 'support/modbus_server.dart';
 
 void main() {
+  test('automatic EMMA tracks a gateway swap on one inverter', () async {
+    final replies = <int, List<int>? Function()>{};
+    final server = await startTestEmmaGateway(siteReplies: replies);
+    addTearDown(server.close);
+    Future<EnergyReading> poll() =>
+        readHuaweiEnergyFlow('127.0.0.1', port: server.port, unitId: 3);
+    final first = await poll();
+    replies[30015] = () => [3, 20, ...textRegisters('SITE-SECOND', 10)];
+    final second = await poll();
+    expect(first.serial, 'INVERTER-TEST');
+    expect(second.serial, first.serial);
+    expect(first.toJson()['siteSerial'], 'SITE-TEST');
+    expect(second.toJson()['siteSerial'], 'SITE-SECOND');
+    final restored = EnergyReading.fromJson(jsonDecode(jsonEncode(first)));
+    expect(restored.siteSerial, 'SITE-TEST');
+    expect(restored.isEmmaSite, isTrue);
+    expect(restored.counterSource, isNotNull);
+    expect(restored.counterSource, first.counterSource);
+    expect(second.counterSource, isNotNull);
+    expect(second.counterSource, isNot(first.counterSource));
+    final explicit = await readHuaweiEnergyFlow(
+      '127.0.0.1',
+      port: server.port,
+      mode: HuaweiConnectionMode.emma,
+    );
+    expect(explicit.counterSource, second.counterSource);
+    final rct = EnergyReading(serial: explicit.serial, inverterAcWatts: 0);
+    expect(rct.isEmmaSite, isFalse);
+    expect(rct.counterSource, isNotNull);
+    expect(rct.counterSource, isNot(explicit.counterSource));
+  });
+
+  test('legacy automatic site markers never identify a gateway serial', () {
+    for (final key in [
+      'emmaIdentified',
+      'emmaReportedHomeTotalWh',
+      'siteInverterWatts',
+      'siteInverterTodayWh',
+      'siteInverterTotalWh',
+      'inverterSolarWatts',
+    ]) {
+      final legacy = EnergyReading.fromJson({
+        'serial': 'INVERTER-TEST',
+        'inverter': 800,
+        'details': {key: 1},
+      });
+      expect(legacy.isEmmaSite, isTrue, reason: key);
+      expect(legacy.counterSource, isNull, reason: key);
+    }
+  });
+
+  for (final failure in ['rejected', 'invalid', 'timeout']) {
+    test('automatic EMMA keeps readings on serial $failure', () async {
+      final server = await startTestEmmaGateway(
+        siteReplies: {
+          30015: () => switch (failure) {
+            'rejected' => [0x83, 4],
+            'invalid' => [3, 20, ...textRegisters(' ', 10)],
+            _ => null,
+          },
+        },
+      );
+      addTearDown(server.close);
+      final reading = await readHuaweiEnergyFlow(
+        '127.0.0.1',
+        port: server.port,
+        unitId: 3,
+        timeout: const Duration(seconds: 1),
+      );
+      expect(server.requests.last.sublist(6), [0, 3, ...u16(30015), 0, 10]);
+      expect(reading.toJson()['siteSerial'], isNull);
+      expect(reading.isEmmaSite, isTrue);
+      expect(reading.counterSource, isNull);
+      expect(reading.serial, 'INVERTER-TEST');
+      expect(reading.inverterAcWatts, 800);
+      expect(reading.solarWatts, 1200);
+      expect(reading.details['siteInverterWatts'], 1400);
+      expect(reading.details['wallboxWatts'], 11000);
+    });
+  }
+
+  for (final (scenario, firstWh) in [
+    ('supported', 4000000),
+    ('zero', 0),
+    ('unsupported', null),
+    ('gateway', null),
+    ('sentinel', null),
+    ('short', null),
+    ('timeout', null),
+  ]) {
+    test('explicit EMMA keeps SUN2000 totals separate: $scenario', () async {
+      final server = await startTestEmmaGateway(
+        idleSoc: 800,
+        inverterSoc: 80,
+        cutoff: 80,
+        siteReplies: {
+          30344: () => [3, 4, ...u32(1000000)],
+        },
+        inverterTotalReply: (unit) {
+          if (unit == 3) return [3, 4, ...u32(600000)];
+          return switch (scenario) {
+            'supported' => [3, 4, ...u32(400000)],
+            'zero' => [3, 4, ...u32(0)],
+            'unsupported' => [0x83, 2],
+            'gateway' => [0x83, 11],
+            'sentinel' => [3, 4, ...u32(0xffffffff)],
+            'short' => [3, 2, 0, 1],
+            _ => null,
+          };
+        },
+      );
+      addTearDown(server.close);
+      final reading = await readHuaweiEnergyFlow(
+        '127.0.0.1',
+        port: server.port,
+        mode: HuaweiConnectionMode.emma,
+        timeout: const Duration(seconds: 1),
+      );
+      expect(
+        [
+          for (final request in server.requests)
+            if (request[7] == 3 && request[8] == 0x7d && request[9] == 0x6a)
+              request.sublist(6),
+        ],
+        [
+          [2, 3, 0x7d, 0x6a, 0, 2],
+          if (scenario != 'timeout') [3, 3, 0x7d, 0x6a, 0, 2],
+        ],
+      );
+      final restored = EnergyReading.fromJson(jsonDecode(jsonEncode(reading)));
+      expect(restored.details['emmaInverter2TotalWh'], firstWh);
+      if (scenario == 'supported') {
+        // Unit 2 has no identity register; unit 3 has a verified serial.
+        expect(restored.toJson()['inverterSerials'], {'3': 'INVERTER-TEST'});
+      }
+      expect(
+        restored.details['emmaInverter3TotalWh'],
+        scenario == 'timeout' ? null : 6000000,
+      );
+      expect(restored.details['siteInverterTotalWh'], 10000000);
+      expect(restored.details['emmaInverter3TodayWh'], 400);
+      expect(restored.details['wallboxWatts'], 11000);
+      expect(restored.inverterAcWatts, 1400);
+      expect(restored.atDischargeLimit, isTrue);
+    });
+  }
+
   for (final (address, code) in [(30000, 11), (30000, null), (30354, 11)]) {
     test('automatic EMMA keeps site scope on $address error $code', () async {
       final replies = <int, List<int>? Function()>{};
@@ -31,6 +178,7 @@ void main() {
       };
       final reading = await poll();
       expect(requested, isTrue);
+      if (address == 30000) expect(reading.counterSource, isNull);
       expect(reading.solarWatts, isNull);
       expect(reading.batteryWatts, isNull);
       expect(reading.homeWatts, isNull);

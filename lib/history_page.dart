@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ui_text.dart';
 
 import 'archive_documents.dart';
+import 'counter_continuity.dart';
 import 'energy_archive.dart';
 import 'energy_reading.dart';
 import 'energy_series.dart';
@@ -50,6 +51,7 @@ class _HistoryPageState extends State<HistoryPage> {
   late Future<List<EnergySample>> _samples = _load();
   _Period _period = _Period.today;
   late EnergySeries _series = widget.initialSeries;
+  int? _inverterUnit;
   late Future<EnergySample?> _latest = _loadLatest();
   bool get _battery => EnergySeries.batterySeries.contains(_series);
   bool get _boundedPeriod =>
@@ -146,8 +148,6 @@ class _HistoryPageState extends State<HistoryPage> {
     });
   }
 
-  double? _value(EnergySample sample) => _series.value(sample.energy);
-
   String _reading(BuildContext context, double? value) {
     if (value == null) return '—';
     final direction = switch ((_series, value)) {
@@ -175,13 +175,20 @@ class _HistoryPageState extends State<HistoryPage> {
           padding: const EdgeInsets.all(20),
           children: [
             if (widget.demoSamples != null) const AppText('Beispielverlauf'),
-            _SeriesTabs(
-              series: _series,
-              battery: _battery,
-              onChanged: (series) => setState(() {
-                _series = series;
-                _selection = null;
-              }),
+            FutureBuilder<List<EnergySample>>(
+              future: _samples,
+              builder: (context, snapshot) => _SeriesTabs(
+                series: _series,
+                battery: _battery,
+                samples: snapshot.connectionState == ConnectionState.done
+                    ? snapshot.data ?? const []
+                    : const [],
+                onChanged: (series, unit) => setState(() {
+                  _series = series;
+                  _inverterUnit = unit;
+                  _selection = null;
+                }),
+              ),
             ),
             FutureBuilder<EnergySample?>(
               future: _latest,
@@ -219,6 +226,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   ],
                   onChanged: (serial) => setState(() {
                     _serial = serial!;
+                    _inverterUnit = null;
                     _selection = null;
                     _samples = _load();
                     _latest = _loadLatest();
@@ -259,14 +267,21 @@ class _HistoryPageState extends State<HistoryPage> {
                 final day = _visibleDay;
                 if (_plotData?.samples != samples ||
                     _plotData?.series != _series ||
+                    _plotData?.inverterUnit != _inverterUnit ||
                     _plotData?.day != day) {
-                  _plotData = _PlotData(samples, _series, day: day);
+                  _plotData = _PlotData(
+                    samples,
+                    _series,
+                    day: day,
+                    inverterUnit: _inverterUnit,
+                  );
                 }
                 final plotData = _plotData!;
                 if (plotData.measured.isEmpty) {
                   return const AppText('Keine Messwerte für diesen Zeitraum.');
                 }
                 final selected = _selection ?? plotData.measured.last.sample;
+                final interval = plotData.changes[selected.time];
                 final colors = Theme.of(context).colorScheme;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,12 +309,28 @@ class _HistoryPageState extends State<HistoryPage> {
                             else if (!_SeriesTabs.primary.any(
                               (tab) => tab.$1 == _series,
                             ))
-                              AppText(_series.label),
+                              _seriesLabel(context, _series, _inverterUnit),
                             Text(context.readingTime(selected.time)),
                             AppText(
-                              _reading(context, _value(selected)),
+                              _reading(context, plotData.value(selected)),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
+                            if (interval != null) ...[
+                              Text(
+                                context.readingInterval(
+                                  interval.after,
+                                  interval.before,
+                                ),
+                              ),
+                              if (interval.wattHours case final wh?)
+                                Text(
+                                  '${context.tr('Zählerdifferenz')}: ${context.number(wh / 1000, decimals: 2)} kWh',
+                                )
+                              else
+                                const AppText(
+                                  'Zählerdifferenz nicht verfügbar',
+                                ),
+                            ],
                           ],
                         ),
                       ),
@@ -308,7 +339,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     if (plotData.isDirectional)
                       _FlowLegend(isGrid: plotData.isGrid),
                     _HistoryPlot(
-                      key: ValueKey((_serial, _period, _series)),
+                      key: ValueKey((_serial, _period, _series, _inverterUnit)),
                       data: plotData,
                       selected: _selection,
                       onSelected: (sample) {
@@ -365,11 +396,11 @@ class _HistoryPageState extends State<HistoryPage> {
                           final csv = [
                             'utc,${_series.csvUnit}',
                             for (final sample in samples)
-                              '${sample.time.toUtc().toIso8601String()},${_value(sample) ?? ''}',
+                              '${sample.time.toUtc().toIso8601String()},${plotData.value(sample) ?? ''}',
                           ].join('\n');
                           try {
                             if (await saveArchiveDocument(
-                                  'rct-${_series.name}.csv',
+                                  'rct-${_series.name}${_inverterUnit == null ? '' : '-$_inverterUnit'}.csv',
                                   'text/csv',
                                   csv,
                                 ) &&
@@ -422,16 +453,32 @@ class _HistoryPageState extends State<HistoryPage> {
   );
 }
 
+Widget _seriesLabel(BuildContext context, EnergySeries series, int? unit) =>
+    unit == null
+    ? AppText(series.label)
+    : Text('${context.tr(series.label)} · ID $unit');
+
 class _SeriesTabs extends StatelessWidget {
   const _SeriesTabs({
     required this.series,
     required this.battery,
+    required this.samples,
     required this.onChanged,
   });
 
   final EnergySeries series;
   final bool battery;
-  final ValueChanged<EnergySeries> onChanged;
+  final List<EnergySample> samples;
+  final void Function(EnergySeries, int?) onChanged;
+
+  List<int> _inverterUnits() {
+    final pattern = RegExp(r'^emmaInverter(\d+)TotalWh$');
+    final keys = samples.expand((sample) => sample.energy.details.keys).toSet();
+    return [
+      for (final key in keys)
+        if (pattern.firstMatch(key) case final match?) ?int.tryParse(match[1]!),
+    ]..sort();
+  }
 
   static const primary = [
     (EnergySeries.solar, 'Solar'),
@@ -469,19 +516,32 @@ class _SeriesTabs extends StatelessWidget {
                       labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                       label: AppText(title),
                       selected: series == option,
-                      onSelected: (_) => onChanged(option),
+                      onSelected: (_) => onChanged(option, null),
                     ),
                   ),
               ],
             ),
           ),
         ),
-        PopupMenuButton<EnergySeries>(
+        PopupMenuButton<(EnergySeries, int?)>(
           tooltip: context.tr('Mehr Werte'),
-          onSelected: onChanged,
+          onSelected: (choice) => onChanged(choice.$1, choice.$2),
           itemBuilder: (context) => [
             for (final option in secondary)
-              PopupMenuItem(value: option, child: AppText(option.label)),
+              PopupMenuItem(
+                value: (option, null),
+                child: AppText(option.label),
+              ),
+            if (!battery)
+              for (final unit in _inverterUnits())
+                PopupMenuItem(
+                  value: (EnergySeries.inverterTotal, unit),
+                  child: _seriesLabel(
+                    context,
+                    EnergySeries.inverterTotal,
+                    unit,
+                  ),
+                ),
           ],
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 14),
@@ -503,12 +563,18 @@ class _TodayOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final metrics = switch (series) {
       EnergySeries.solar ||
+      EnergySeries.solarTotal ||
+      EnergySeries.siteInverterTotal ||
+      EnergySeries.inverterTotal ||
       EnergySeries.solarToday ||
       EnergySeries.selfConsumption => [EnergySeries.solarToday],
       EnergySeries.home ||
+      EnergySeries.homeTotal ||
       EnergySeries.homeToday ||
       EnergySeries.selfSufficiency => [EnergySeries.homeToday],
       EnergySeries.grid ||
+      EnergySeries.gridImportTotal ||
+      EnergySeries.gridExportTotal ||
       EnergySeries.gridImport ||
       EnergySeries.gridExport ||
       EnergySeries.gridImportToday ||
@@ -550,10 +616,25 @@ class _TodayOverview extends StatelessWidget {
 }
 
 class _PlotData {
-  _PlotData(this.samples, this.series, {this.day});
+  _PlotData(this.samples, this.series, {this.day, this.inverterUnit});
 
   final List<EnergySample> samples;
-  late final gaps = EnergyArchive.missingIntervals(samples).toList();
+  final int? inverterUnit;
+  late final gaps = series.cumulativeCounter == null
+      ? series.historyGaps(samples).toList()
+      : [
+          for (final interval in changes.values)
+            if (interval.hasGap)
+              (after: interval.after, before: interval.before),
+        ];
+  late final changes = <DateTime, CounterInterval>{
+    if (series.cumulativeCounter case final counter?)
+      for (final interval in counter.intervals(
+        samples,
+        inverterUnit: inverterUnit,
+      ))
+        interval.before: interval,
+  };
   final EnergySeries series;
   final DateTimeRange? day;
   bool get isGrid =>
@@ -585,8 +666,17 @@ class _PlotData {
     ].reduce(math.max),
   );
 
+  double? value(EnergySample sample) {
+    if (inverterUnit == null) return series.value(sample.energy);
+    final wh = CumulativeCounter.inverter.reading(
+      sample,
+      inverterUnit: inverterUnit,
+    );
+    return wh == null ? null : wh / 1000;
+  }
+
   double? measure(EnergySample sample) {
-    final value = series.value(sample.energy);
+    final value = this.value(sample);
     if (value == null) return null;
     return series == EnergySeries.grid ||
             series == EnergySeries.gridImport ||
@@ -898,7 +988,9 @@ class _HistoryChart extends CustomPainter {
       }
       final point = data.scale.point(size, sample, value);
       final prior = previous;
-      if (prior == null || EnergyArchive.hasGap(prior.sample, sample)) {
+      if (prior == null ||
+          (data.changes[sample.time]?.hasGap ??
+              data.series.hasHistoryGap(prior.sample, sample))) {
         canvas.drawCircle(point, 2, paintFor(value));
       } else if (data.isDirectional && prior.value * value < 0) {
         final split = Offset.lerp(

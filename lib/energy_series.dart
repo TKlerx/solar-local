@@ -32,6 +32,22 @@ enum EnergySeries {
   homeToday('Stromverbrauch heute', 'kWh', 'kilowatt_hours', decimals: 2),
   gridImportToday('Netzbezug heute', 'kWh', 'kilowatt_hours', decimals: 2),
   gridExportToday('Einspeisung heute', 'kWh', 'kilowatt_hours', decimals: 2),
+  homeTotal('Haus gesamt', 'kWh', 'kilowatt_hours', decimals: 2),
+  gridImportTotal('Netzbezug gesamt', 'kWh', 'kilowatt_hours', decimals: 2),
+  gridExportTotal('Einspeisung gesamt', 'kWh', 'kilowatt_hours', decimals: 2),
+  solarTotal('PV-Erzeugung gesamt', 'kWh', 'kilowatt_hours', decimals: 2),
+  siteInverterTotal(
+    'AC-Ertrag der Anlage gesamt',
+    'kWh',
+    'kilowatt_hours',
+    decimals: 2,
+  ),
+  inverterTotal(
+    'Wechselrichter-Abgabe gesamt',
+    'kWh',
+    'kilowatt_hours',
+    decimals: 2,
+  ),
   selfSufficiency('Autarkie (Schätzung)', '%', 'percent', decimals: 1),
   selfConsumption('Eigenverbrauch (Schätzung)', '%', 'percent', decimals: 1);
 
@@ -85,6 +101,12 @@ enum EnergySeries {
       homeToday => _kwh(details['homeTodayWh']),
       gridImportToday => _kwh(details['gridImportTodayWh']),
       gridExportToday => _kwh(details['gridExportTodayWh']),
+      homeTotal => _kwh(details['homeTotalWh']),
+      gridImportTotal => _kwh(details['gridImportTotalWh']),
+      gridExportTotal => _kwh(details['gridExportTotalWh']),
+      solarTotal => _kwh(details['solarTotalWh']),
+      siteInverterTotal => _kwh(details['siteInverterTotalWh']),
+      inverterTotal => _kwh(details['inverterTotalWh']),
       selfSufficiency => _ratio(
         details['homeTodayWh'],
         details['gridImportTodayWh'],

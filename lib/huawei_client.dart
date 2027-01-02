@@ -94,6 +94,7 @@ Future<EnergyReading> readHuaweiEnergyFlow(
         ? _unsigned16(await reader.optional(37760, 1))
         : null;
     EmmaReading? emma;
+    String? siteSerial;
     if (mode == HuaweiConnectionMode.automatic && meterStatus.gateway) {
       try {
         emma = await readEmma(reader);
@@ -103,6 +104,14 @@ Future<EnergyReading> readHuaweiEnergyFlow(
       }
     }
     if (emma != null) {
+      if (emma.details['emmaIdentified'] == 1) {
+        // Last request: a timeout closes the reader, not the sample.
+        try {
+          siteSerial = _text(await reader.read(30015, 10, targetUnit: 0));
+        } on Exception {
+          // Keep the measurements without attributing them to the inverter.
+        }
+      }
       details.addAll(emma.details);
       if (solar != null && solar >= 0) details['inverterSolarWatts'] = solar;
       if (battery != null) details['inverterBatteryWatts'] = -battery;
@@ -113,6 +122,7 @@ Future<EnergyReading> readHuaweiEnergyFlow(
     // AC already includes battery exchange; adding battery power double-counts it.
     return EnergyReading(
       serial: serial,
+      siteSerial: siteSerial,
       deviceName: model,
       inverterAcWatts: ac,
       // Once EMMA supplies the site, a missing field is not a unit reading.
@@ -146,8 +156,23 @@ Future<EnergyReading> _readSite(ModbusTcpReader reader) async {
   if (site == null || site.details.isEmpty) {
     throw const FormatException('No EMMA measurements');
   }
+  // Read identity last: an optional timeout must not erase a valid total.
+  final serials = <String, String>{};
+  final totalKey = RegExp(r'^emmaInverter(\d+)TotalWh$');
+  for (final key in site.details.keys) {
+    final unit = totalKey.firstMatch(key)?.group(1);
+    if (unit == null) continue;
+    try {
+      serials[unit] = _text(
+        await reader.read(30015, 10, targetUnit: int.parse(unit)),
+      );
+    } on Exception {
+      // The address alone cannot establish continuity after replacement.
+    }
+  }
   return EnergyReading(
     serial: serial,
+    inverterSerials: Map.unmodifiable(serials),
     deviceName: 'Huawei EMMA',
     firmwareVersion: firmware == null ? null : _text(firmware),
     inverterAcWatts: site.details['siteInverterWatts']?.toDouble(),

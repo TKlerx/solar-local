@@ -73,32 +73,39 @@ class EnergyArchive {
       (factory ?? databaseFactory).openDatabase(
         location,
         options: OpenDatabaseOptions(
-          version: 4,
+          version: 5,
           onCreate: (db, version) async {
-            await db.execute('''
-              CREATE TABLE samples (
-                serial TEXT NOT NULL,
-                bucket_ms INTEGER NOT NULL,
-                observed_ms INTEGER NOT NULL,
-                reading TEXT NOT NULL,
-                PRIMARY KEY (serial, bucket_ms)
-              )
-            ''');
-            await _indexObservedTime(db);
+            await _createSamples(db);
             await DiagnosticLog.create(db);
             await DiagnosticLog.addRetention(db);
+            await _createEvidence(db);
           },
           onUpgrade: (db, oldVersion, newVersion) async {
-            if (oldVersion < 2) await _indexObservedTime(db);
+            await _createSamples(db);
             if (oldVersion < 3) await DiagnosticLog.create(db);
             if (oldVersion < 4) await DiagnosticLog.addRetention(db);
+            if (oldVersion < 5) {
+              await _createEvidence(db);
+              await _indexLegacyEvidence(db);
+            }
           },
         ),
       );
 
-  static Future<void> _indexObservedTime(Database db) => db.execute(
-    'CREATE INDEX samples_by_observed_time ON samples (serial, observed_ms)',
-  );
+  static Future<void> _createSamples(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS samples (
+        serial TEXT NOT NULL,
+        bucket_ms INTEGER NOT NULL,
+        observed_ms INTEGER NOT NULL,
+        reading TEXT NOT NULL,
+        PRIMARY KEY (serial, bucket_ms)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS samples_by_observed_time ON samples (serial, observed_ms)',
+    );
+  }
 
   static Map<String, Object?> _row(
     EnergySample sample, {
@@ -127,10 +134,134 @@ class EnergyArchive {
     ),
   );
 
-  Future<void> record(EnergySample sample, {bool background = false}) async {
+  static const _evidence = 'counter_evidence';
+  static const _emma = 'emmaReportedHomeTotalWh';
+  static const _rct = 'reportedHomeTotalWh';
+
+  static Future<void> _createEvidence(Database db) async {
+    // serial owns the archived observation (including its deletion); counter
+    // identifies the physical household counter across archive profiles.
+    await db.execute('''
+      CREATE TABLE counter_evidence (
+        serial TEXT NOT NULL, counter TEXT NOT NULL,
+        observed_ms INTEGER NOT NULL, reading TEXT NOT NULL,
+        PRIMARY KEY (serial, counter)
+      )
+    ''');
+    await db.execute('''
+      CREATE TRIGGER clear_counter_evidence AFTER DELETE ON samples
+      WHEN NOT EXISTS (SELECT 1 FROM samples WHERE serial = OLD.serial)
+      BEGIN DELETE FROM counter_evidence WHERE serial = OLD.serial; END
+    ''');
+  }
+
+  // One bounded pass on upgrade, including unmarked pre-012 readings. Avoid
+  // SQLite JSON functions, which are not available on all Android versions.
+  static Future<void> _indexLegacyEvidence(Database db) async {
+    var cursor = 0;
+    while (true) {
+      final rows = await db.rawQuery(
+        '''
+        SELECT rowid, serial, observed_ms, reading FROM samples
+        WHERE rowid > ? AND reading LIKE '%homeTotalWh%'
+        ORDER BY rowid LIMIT 256
+      ''',
+        [cursor],
+      );
+      if (rows.isEmpty) return;
+      final batch = db.batch();
+      for (final row in rows) {
+        try {
+          final json = jsonDecode(row['reading'] as String);
+          if (json is! Map<String, Object?>) continue;
+          final energy = EnergyReading.fromJson(json);
+          if (energy.serial == row['serial']) _remember(batch, energy, row);
+        } on FormatException {
+          // An unreadable historical reading must not block opening the archive.
+        }
+      }
+      if (batch.length > 0) await batch.commit(noResult: true);
+      cursor = rows.last['rowid'] as int;
+    }
+  }
+
+  static String _reportedKey(EnergyReading energy) =>
+      energy.isEmmaSite ? _emma : _rct;
+
+  static Future<Map<String, int>> _warnings(DatabaseExecutor db) async {
+    final rows = await db.query(
+      _evidence,
+      columns: ['counter', 'MIN(observed_ms) AS observed_ms'],
+      groupBy: 'counter',
+    );
+    return {
+      for (final row in rows)
+        row['counter'] as String: row['observed_ms'] as int,
+    };
+  }
+
+  /// Even without storage, never present an immediately contradictory total.
+  static EnergySample checkHouseholdTotal(EnergySample sample) =>
+      _flagged(sample, const {});
+
+  static EnergySample _flagged(EnergySample sample, Map<String, int> warnings) {
+    final energy = sample.energy;
+    final since = warnings[energy.counterSource];
+    final total = energy.details['homeTotalWh'];
+    final known = since != null && sample.time.millisecondsSinceEpoch >= since;
+    if (total == null || (!known && !_contradiction(energy))) {
+      return sample;
+    }
+    return (
+      time: sample.time,
+      energy: EnergyReading.fromJson({
+        ...energy.toJson(),
+        'details': Map.of(energy.details)
+          ..remove('homeTotalWh')
+          ..[_reportedKey(energy)] = total,
+      }),
+    );
+  }
+
+  static bool _contradiction(EnergyReading energy) {
+    final details = energy.details;
+    final total = details['homeTotalWh'];
+    final today = details['homeTodayWh'];
+    return details.containsKey(_reportedKey(energy)) ||
+        (total != null && today != null && total < today);
+  }
+
+  // An older backup may move the first observation earlier. Keep the actual
+  // reading independently of the replaceable graph bucket.
+  static void _remember(
+    Batch batch,
+    EnergyReading energy,
+    Map<String, Object?> row,
+  ) {
+    final counter = energy.counterSource;
+    if (counter == null || !_contradiction(energy)) return;
+    batch.update(
+      _evidence,
+      {'observed_ms': row['observed_ms'], 'reading': row['reading']},
+      where: 'serial = ? AND counter = ? AND observed_ms > ?',
+      whereArgs: [energy.serial, counter, row['observed_ms']],
+    );
+    batch.rawInsert(
+      '''
+      INSERT OR IGNORE INTO counter_evidence (serial, counter, observed_ms, reading)
+      VALUES (?, ?, ?, ?)
+    ''',
+      [energy.serial, counter, row['observed_ms'], row['reading']],
+    );
+  }
+
+  Future<EnergySample> record(
+    EnergySample sample, {
+    bool background = false,
+  }) async {
     final db = await _database;
     final row = _row(sample, background: background);
-    await db.transaction((transaction) async {
+    return db.transaction((transaction) async {
       final updated = await transaction.update(
         _table,
         row,
@@ -144,6 +275,11 @@ class EnergyArchive {
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
+      final batch = transaction.batch();
+      _remember(batch, sample.energy, row);
+      if (batch.length > 0) await batch.commit(noResult: true);
+      if (!sample.energy.details.containsKey('homeTotalWh')) return sample;
+      return _flagged(sample, await _warnings(transaction));
     });
   }
 
@@ -156,7 +292,9 @@ class EnergyArchive {
       orderBy: 'bucket_ms DESC',
       limit: 1,
     );
-    return result.isEmpty ? null : _sample(result.single);
+    return result.isEmpty
+        ? null
+        : _flagged(_sample(result.single), await _warnings(db));
   }
 
   Future<List<String>> devices() async {
@@ -191,7 +329,8 @@ class EnergyArchive {
       ],
       orderBy: 'observed_ms',
     );
-    return rows.map(_sample).toList();
+    final warnings = await _warnings(db);
+    return rows.map((row) => _flagged(_sample(row), warnings)).toList();
   }
 
   Future<int> count() async {
@@ -219,18 +358,21 @@ class EnergyArchive {
     Map<String, Object?> settings = const {},
   }) async {
     final db = await _database;
-    final rows = await db.query(_table, orderBy: 'serial, bucket_ms');
+    final (rows, evidence) = await db.transaction(
+      (txn) async => (
+        await txn.query(_table, orderBy: 'serial, bucket_ms'),
+        await txn.query(_evidence, orderBy: 'serial, counter'),
+      ),
+    );
+    Map<String, Object?> entry(Map<String, Object?> row) => {
+      'observed': row['observed_ms'],
+      'reading': jsonDecode(row['reading'] as String),
+    };
     return jsonEncode({
       'version': 1,
       'settings': settings,
-      'samples': rows
-          .map(
-            (row) => {
-              'observed': row['observed_ms'],
-              'reading': jsonDecode(row['reading'] as String),
-            },
-          )
-          .toList(),
+      'samples': rows.map(entry).toList(),
+      if (evidence.isNotEmpty) 'counterEvidence': evidence.map(entry).toList(),
     });
   }
 
@@ -241,30 +383,41 @@ class EnergyArchive {
     if (data is! Map<String, dynamic> ||
         data['version'] != 1 ||
         data['samples'] is! List ||
+        (data.containsKey('counterEvidence') &&
+            data['counterEvidence'] is! List) ||
         data['settings'] is! Map<String, dynamic>) {
       throw const FormatException(
         'Dieses Sicherungsformat wird nicht unterstützt.',
       );
     }
-    final rows = <Map<String, Object?>>[];
-    for (final item in data['samples'] as List) {
+    EnergySample parse(Object? item) {
       if (item is! Map<String, dynamic> ||
           item['observed'] is! int ||
           item['reading'] is! Map<String, dynamic> ||
           (item['observed'] as int).abs() > 8640000000000000) {
         throw const FormatException('Ungültige Messung in der Sicherung.');
       }
-      rows.add(
-        _row((
-          energy: EnergyReading.fromJson(
-            item['reading'] as Map<String, Object?>,
-          ),
-          time: DateTime.fromMillisecondsSinceEpoch(
-            item['observed'] as int,
-            isUtc: true,
-          ),
-        )),
+      return (
+        energy: EnergyReading.fromJson(item['reading'] as Map<String, Object?>),
+        time: DateTime.fromMillisecondsSinceEpoch(
+          item['observed'] as int,
+          isUtc: true,
+        ),
       );
+    }
+
+    final samples = (data['samples'] as List).map(parse).toList();
+    final evidence = (data['counterEvidence'] as List? ?? const [])
+        .map(parse)
+        .toList();
+    final devices = samples.map((sample) => sample.energy.serial).toSet();
+    for (final sample in evidence) {
+      if (!devices.contains(sample.energy.serial) ||
+          !_contradiction(sample.energy)) {
+        throw const FormatException(
+          'Ungültiger Zählerhinweis in der Sicherung.',
+        );
+      }
     }
     final db = await _database;
     final added = await db.transaction((transaction) async {
@@ -272,8 +425,13 @@ class EnergyArchive {
         await transaction.rawQuery('SELECT COUNT(*) FROM samples'),
       )!;
       final batch = transaction.batch();
-      for (final row in rows) {
+      for (final sample in samples) {
+        final row = _row(sample);
         batch.insert(_table, row, conflictAlgorithm: ConflictAlgorithm.ignore);
+        _remember(batch, sample.energy, row);
+      }
+      for (final sample in evidence) {
+        _remember(batch, sample.energy, _row(sample));
       }
       await batch.commit(noResult: true);
       final after = Sqflite.firstIntValue(
